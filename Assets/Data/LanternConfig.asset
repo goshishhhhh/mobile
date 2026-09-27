@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f8c530e169e1e26409e4776b02e1802e, type: 3}
+  m_Name: LanternConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Mothlight.Data.LanternConfig
+  levels:
+  - xpRequired: 0
+    activationRadius: 30
+    accuracyThreshold: 0.8
+  - xpRequired: 3
+    activationRadius: 35
+    accuracyThreshold: 0.78
+  - xpRequired: 7
+    activationRadius: 40
+    accuracyThreshold: 0.76
+  - xpRequired: 12
+    activationRadius: 45
+    accuracyThreshold: 0.74
+  - xpRequired: 18
+    activationRadius: 55
+    accuracyThreshold: 0.72
+  xpPerRarity: 01000000020000000300000005000000i
