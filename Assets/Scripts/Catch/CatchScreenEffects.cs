@@ -8,9 +8,10 @@ namespace Mothlight.Catch
     {
         [Header("Паутина")]
         [SerializeField] private RectTransform webLayer;
-        [SerializeField] private Color strandColor = new(0.92f, 0.92f, 1f, 0.55f);
-        [SerializeField] private Vector2 strandLengthRange = new(500f, 1500f);
-        [SerializeField] private Vector2 strandThicknessRange = new(3f, 7f);
+        [SerializeField] private Sprite strandSprite;
+        [SerializeField] private Color strandColor = new(0.88f, 0.90f, 1f, 0.65f);
+        [SerializeField] private Vector2 strandLengthRange = new(420f, 1100f);
+        [SerializeField] private Vector2 strandThicknessRange = new(14f, 24f);
 
         [Header("Дымка")]
         [SerializeField] private Image vignette;
@@ -33,17 +34,31 @@ namespace Mothlight.Catch
                 strand.transform.SetParent(webLayer, false);
 
                 var image = strand.GetComponent<Image>();
+                image.sprite = strandSprite;
+                image.type = strandSprite != null ? Image.Type.Tiled : Image.Type.Simple;
                 image.color = strandColor;
                 image.raycastTarget = false;
+
+                float thickness = Random.Range(strandThicknessRange.x, strandThicknessRange.y);
+                if (strandSprite != null)
+                {
+                    image.pixelsPerUnitMultiplier = strandSprite.rect.height / Mathf.Max(1f, thickness);
+                }
 
                 var strandRect = (RectTransform)strand.transform;
                 strandRect.sizeDelta = new Vector2(
                     Random.Range(strandLengthRange.x, strandLengthRange.y),
-                    Random.Range(strandThicknessRange.x, strandThicknessRange.y));
-                strandRect.anchoredPosition = new Vector2(
-                    Random.Range(rect.xMin, rect.xMax),
-                    Random.Range(rect.yMin, rect.yMax));
-                strandRect.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 180f));
+                    thickness);
+
+                // Прижимаем паутину ближе к краям и углам экрана, оставляя центр читаемым для руны
+                float edgeX = Random.value < 0.5f
+                    ? Random.Range(rect.xMin, rect.xMin + rect.width * 0.35f)
+                    : Random.Range(rect.xMax - rect.width * 0.35f, rect.xMax);
+                float edgeY = Random.value < 0.5f
+                    ? Random.Range(rect.yMin, rect.yMin + rect.height * 0.35f)
+                    : Random.Range(rect.yMax - rect.height * 0.35f, rect.yMax);
+                strandRect.anchoredPosition = new Vector2(edgeX, edgeY);
+                strandRect.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-55f, 55f) + (Random.value < 0.5f ? 0f : 90f));
 
                 strands.Add(strand);
             }

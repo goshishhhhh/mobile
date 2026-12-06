@@ -32,28 +32,30 @@ namespace Mothlight.AR
         [SerializeField] private float burstLifetime = 3f;
 
         [Header("Размещение")]
-        [SerializeField] private float minDistance = 1f;
-        [SerializeField] private float maxDistance = 2f;
+        [SerializeField] private float minDistance = 0.75f;
+        [SerializeField] private float maxDistance = 2.4f;
         [SerializeField] private float searchHalfAngle = 35f;
         [SerializeField] private int angleSamples = 5;
         [SerializeField] private int distanceSamples = 3;
-        [Tooltip("Как часто повторять поиск точки, пока пол ещё не распознан.")]
         [SerializeField] private float retryInterval = 0.25f;
+        [SerializeField] private Transform floorReticle;
 
         [Header("Проверка пола")]
-        [SerializeField] private float minPlaneSide = 0.7f;
-        [SerializeField] private float planeStableSeconds = 1.2f;
-        [Tooltip("Камера не может быть ближе этого к полу, метры.")]
-        [SerializeField] private float minCameraHeight = 0.9f;
-        [SerializeField] private float maxCameraHeight = 2.0f;
-        [SerializeField] private float floorTolerance = 0.12f;
+        [SerializeField] private float minPlaneSide = 0.35f;
+        [SerializeField] private float planeStableSeconds = 0.35f;
+        [SerializeField] private float minCameraHeight = 0.40f;
+        [SerializeField] private float maxCameraHeight = 2.2f;
+        [SerializeField] private float floorTolerance = 0.16f;
         [Range(0.5f, 1f)]
-        [SerializeField] private float minUpDot = 0.9f;
-        [SerializeField] private Vector2 viewportMargin = new(0.12f, 0.18f);
+        [SerializeField] private float minUpDot = 0.85f;
+        [SerializeField] private Vector2 viewportMargin = new(0.08f, 0.12f);
 
-        [Header("Ручная постановка")]
-        [SerializeField] private float tapPlacementDelay = 10f;
-        [Tooltip("Дальше этого от камеры по горизонтали духа не ставим, метры.")]
+        [Header("Ручная постановка и фолбэк")]
+        [SerializeField] private float tapPlacementDelay = 3.5f;
+        [SerializeField] private float fallbackDelay = 5f;
+        [SerializeField] private float lowLightFallbackDelay = 2f;
+        [SerializeField] private float fallbackDistance = 1.45f;
+        [SerializeField] private float fallbackDrop = 0.25f;
         [SerializeField] private float maxTapDistance = 3.5f;
         [Range(0.5f, 1f)]
         [SerializeField] private float minUpDotForPoints = 0.75f;
@@ -62,6 +64,8 @@ namespace Mothlight.AR
         private readonly Dictionary<TrackableId, float> planeFirstSeen = new();
         private float nextAttemptTime;
         private float goodTrackingTime;
+        private float scanElapsed;
+        private float lowLightElapsed;
         private bool hasSpawned;
         private bool hasFloor;
         private float floorY;
@@ -75,6 +79,8 @@ namespace Mothlight.AR
         public Transform CameraTransform => cameraTransform;
 
         public bool TapPlacementEnabled { get; private set; }
+
+        public bool FallbackAvailable { get; private set; }
 
         public void Despawn(bool flyAway, bool explode = false)
         {
@@ -148,6 +154,12 @@ namespace Mothlight.AR
                 return;
             }
 
+            scanElapsed += Time.unscaledDeltaTime;
+            bool lowLightOrBlank = ARSession.notTrackingReason == NotTrackingReason.InsufficientLight
+                                   || ARSession.notTrackingReason == NotTrackingReason.InsufficientFeatures;
+            lowLightElapsed = lowLightOrBlank ? lowLightElapsed + Time.unscaledDeltaTime : 0f;
+            FallbackAvailable = scanElapsed >= fallbackDelay || lowLightElapsed >= lowLightFallbackDelay;
+
             bool tracking = ARSession.state == ARSessionState.SessionTracking
                             && ARSession.notTrackingReason == NotTrackingReason.None;
             goodTrackingTime = tracking ? goodTrackingTime + Time.unscaledDeltaTime : 0f;
@@ -155,8 +167,14 @@ namespace Mothlight.AR
 
             if (!tracking)
             {
+                if (floorReticle != null && floorReticle.gameObject.activeSelf)
+                {
+                    floorReticle.gameObject.SetActive(false);
+                }
                 return;
             }
+
+            UpdateFloorReticle();
 
             if (TapPlacementEnabled)
             {
@@ -178,6 +196,58 @@ namespace Mothlight.AR
             if (hasFloor && TryFindSpawnPose(out Pose pose, out ARPlane plane))
             {
                 Spawn(pose, plane);
+            }
+        }
+
+        public void SpawnInFrontOfCamera()
+        {
+            if (hasSpawned || cameraTransform == null)
+            {
+                return;
+            }
+
+            Vector3 forward = cameraTransform.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < Mathf.Epsilon)
+            {
+                forward = Vector3.forward;
+            }
+            forward.Normalize();
+
+            Vector3 pos = cameraTransform.position + forward * fallbackDistance;
+            pos.y = hasFloor ? floorY : cameraTransform.position.y - fallbackDrop;
+            Spawn(new Pose(pos, FacingCamera(pos)), null);
+        }
+
+        private void UpdateFloorReticle()
+        {
+            if (floorReticle == null)
+            {
+                return;
+            }
+
+            Vector2 center = new(Screen.width * 0.5f, Screen.height * 0.5f);
+            const TrackableType types = TrackableType.PlaneWithinPolygon | TrackableType.PlaneEstimated;
+            if (raycastManager.Raycast(center, hits, types))
+            {
+                foreach (ARRaycastHit hit in hits)
+                {
+                    if (Vector3.Dot(hit.pose.up, Vector3.up) >= minUpDot)
+                    {
+                        floorReticle.position = hit.pose.position + Vector3.up * 0.006f;
+                        floorReticle.rotation = Quaternion.Euler(90f, cameraTransform != null ? cameraTransform.eulerAngles.y : 0f, 0f);
+                        if (!floorReticle.gameObject.activeSelf)
+                        {
+                            floorReticle.gameObject.SetActive(true);
+                        }
+                        return;
+                    }
+                }
+            }
+
+            if (floorReticle.gameObject.activeSelf)
+            {
+                floorReticle.gameObject.SetActive(false);
             }
         }
 
@@ -400,6 +470,15 @@ namespace Mothlight.AR
 
             hasSpawned = true;
             TapPlacementEnabled = false;
+            FallbackAvailable = false;
+            if (floorReticle != null)
+            {
+                floorReticle.gameObject.SetActive(false);
+            }
+            if (planeManager != null)
+            {
+                planeManager.requestedDetectionMode = PlaneDetectionMode.None;
+            }
 
             if (SpawnedCreature.TryGetComponent(out CreatureView view))
             {
@@ -417,8 +496,7 @@ namespace Mothlight.AR
                 return;
             }
 
-            creature.transform.SetParent(result.value.transform, false);
-            creature.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            creature.transform.SetParent(result.value.transform, true);
         }
 
         private GameObject ResolvePrefab()

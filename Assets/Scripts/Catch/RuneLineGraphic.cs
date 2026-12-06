@@ -7,17 +7,15 @@ namespace Mothlight.Catch
     [RequireComponent(typeof(CanvasRenderer))]
     public class RuneLineGraphic : MaskableGraphic
     {
-        [Tooltip("Толщина яркой сердцевины, единицы Canvas.")]
-        [SerializeField] private float thickness = 12f;
-        [Tooltip("Во сколько раз свечение шире сердцевины.")]
-        [SerializeField] private float glowScale = 3.2f;
+        [SerializeField] private float pixelSize = 10f;
         [Range(0f, 1f)]
-        [SerializeField] private float glowAlpha = 0.5f;
-        [Tooltip("Насколько сердцевина светлее основного цвета (к белому).")]
+        [SerializeField] private float glowAlpha = 0.45f;
         [Range(0f, 1f)]
         [SerializeField] private float coreWhiten = 0.55f;
 
         private readonly List<Vector2> screenPoints = new();
+        private readonly HashSet<Vector2Int> coreCells = new();
+        private readonly HashSet<Vector2Int> glowCells = new();
 
         public void AddPoint(Vector2 screenPoint)
         {
@@ -39,42 +37,53 @@ namespace Mothlight.Catch
                 return;
             }
 
+            float step = Mathf.Max(4f, pixelSize);
             Camera eventCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            coreCells.Clear();
+            glowCells.Clear();
 
-            Color glowEdge = color;
-            glowEdge.a = 0f;
-            Color glowCenterColor = color;
-            glowCenterColor.a = color.a * glowAlpha;
+            Vector2 previous = ToLocal(screenPoints[0], eventCamera);
+            for (int i = 1; i < screenPoints.Count; i++)
+            {
+                Vector2 current = ToLocal(screenPoints[i], eventCamera);
+                float dist = Vector2.Distance(previous, current);
+                int samples = Mathf.Max(1, Mathf.CeilToInt(dist / (step * 0.5f)));
+                for (int s = 0; s <= samples; s++)
+                {
+                    Vector2 p = Vector2.Lerp(previous, current, (float)s / samples);
+                    int gx = Mathf.RoundToInt(p.x / step);
+                    int gy = Mathf.RoundToInt(p.y / step);
+                    coreCells.Add(new Vector2Int(gx, gy));
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            if (dx != 0 || dy != 0)
+                            {
+                                glowCells.Add(new Vector2Int(gx + dx, gy + dy));
+                            }
+                        }
+                    }
+                }
+                previous = current;
+            }
+
+            Color glowColor = color;
+            glowColor.a = color.a * glowAlpha;
             Color coreColor = Color.Lerp(color, Color.white, coreWhiten);
             coreColor.a = color.a;
-            Color coreEdge = coreColor;
-            coreEdge.a = 0f;
 
-            for (int pass = 0; pass < 2; pass++)
+            foreach (Vector2Int cell in glowCells)
             {
-                bool glow = pass == 0;
-                float halfWidth = thickness * 0.5f * (glow ? glowScale : 1f);
-                Color center = glow ? glowCenterColor : coreColor;
-                Color edge = glow ? glowEdge : coreEdge;
-
-                Vector2 previous = ToLocal(screenPoints[0], eventCamera);
-                for (int i = 1; i < screenPoints.Count; i++)
+                if (!coreCells.Contains(cell))
                 {
-                    Vector2 current = ToLocal(screenPoints[i], eventCamera);
-                    Vector2 direction = current - previous;
-                    if (direction.sqrMagnitude < Mathf.Epsilon)
-                    {
-                        continue;
-                    }
-
-                    direction.Normalize();
-                    Vector2 normal = new Vector2(-direction.y, direction.x) * halfWidth;
-                    Vector2 start = previous - direction * halfWidth;
-                    Vector2 end = current + direction * halfWidth;
-
-                    AddStrip(vh, start, end, normal, center, edge);
-                    previous = current;
+                    AddCell(vh, cell, step, glowColor);
                 }
+            }
+
+            foreach (Vector2Int cell in coreCells)
+            {
+                AddCell(vh, cell, step, coreColor);
             }
         }
 
@@ -84,20 +93,21 @@ namespace Mothlight.Catch
             return local;
         }
 
-        private static void AddStrip(VertexHelper vh, Vector2 start, Vector2 end, Vector2 normal, Color center, Color edge)
+        private static void AddCell(VertexHelper vh, Vector2Int cell, float step, Color cellColor)
         {
+            float half = step * 0.5f;
+            float cx = cell.x * step;
+            float cy = cell.y * step;
             int i = vh.currentVertCount;
-            vh.AddVert(start - normal, edge, Vector4.zero);
-            vh.AddVert(start, center, Vector4.zero);
-            vh.AddVert(start + normal, edge, Vector4.zero);
-            vh.AddVert(end - normal, edge, Vector4.zero);
-            vh.AddVert(end, center, Vector4.zero);
-            vh.AddVert(end + normal, edge, Vector4.zero);
 
-            vh.AddTriangle(i, i + 1, i + 4);
-            vh.AddTriangle(i, i + 4, i + 3);
-            vh.AddTriangle(i + 1, i + 2, i + 5);
-            vh.AddTriangle(i + 1, i + 5, i + 4);
+            vh.AddVert(new Vector3(cx - half, cy - half, 0f), cellColor, Vector4.zero);
+            vh.AddVert(new Vector3(cx - half, cy + half, 0f), cellColor, Vector4.zero);
+            vh.AddVert(new Vector3(cx + half, cy + half, 0f), cellColor, Vector4.zero);
+            vh.AddVert(new Vector3(cx + half, cy - half, 0f), cellColor, Vector4.zero);
+
+            vh.AddTriangle(i, i + 1, i + 2);
+            vh.AddTriangle(i, i + 2, i + 3);
         }
     }
 }
+

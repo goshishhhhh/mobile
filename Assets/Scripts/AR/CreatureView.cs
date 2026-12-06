@@ -60,6 +60,8 @@ namespace Mothlight.AR
         private Vector3 visualBasePosition;
         private Vector3 baseScale;
         private Quaternion faceRotation;
+        private Vector3 smoothedWorldAnchor;
+        private bool hasSmoothedWorld;
         private float bobPhase;
         private float swayPhase;
         private float spawnTime;
@@ -199,8 +201,25 @@ namespace Mothlight.AR
             hiddenAmount = Mathf.MoveTowards(hiddenAmount, hiddenTarget, hideSpeed * Time.deltaTime);
 
             float bob = Mathf.Sin(Time.time * bobFrequency * FullCircle + bobPhase) * bobAmplitude;
+            Vector3 desiredWorld = transform.parent != null
+                ? transform.parent.TransformPoint(baseLocalPosition)
+                : baseLocalPosition;
+            if (!hasSmoothedWorld)
+            {
+                smoothedWorldAnchor = desiredWorld;
+                hasSmoothedWorld = true;
+            }
+            else if ((desiredWorld - smoothedWorldAnchor).sqrMagnitude > 0.12f)
+            {
+                smoothedWorldAnchor = desiredWorld;
+            }
+            else
+            {
+                smoothedWorldAnchor = Vector3.Lerp(smoothedWorldAnchor, desiredWorld, 1f - Mathf.Exp(-16f * Time.deltaTime));
+            }
+
             visual.localPosition = visualBasePosition + Vector3.up * (bob - hiddenAmount * hiddenDepth + spawnOffset);
-            transform.localPosition = baseLocalPosition;
+            transform.position = smoothedWorldAnchor;
             transform.localScale = baseScale * (Mathf.Lerp(1f, hiddenScale, hiddenAmount) * effectScale * spawnScale);
 
             FaceTarget();
