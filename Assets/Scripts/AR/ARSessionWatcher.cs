@@ -1,10 +1,8 @@
 using Mothlight.Core;
-using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Android;
 using UnityEngine.UI;
 using UnityEngine.XR.ARFoundation;
-using UnityEngine.XR.ARSubsystems;
 
 namespace Mothlight.AR
 {
@@ -12,31 +10,25 @@ namespace Mothlight.AR
     {
         [SerializeField] private Button backButton;
         private bool errorShown;
-        private bool configApplied;
-        private ARCameraManager cameraManager;
 
         private void Awake()
         {
             backButton.onClick.AddListener(ReturnToMap);
-            cameraManager = FindAnyObjectByType<ARCameraManager>();
+            ARCameraManager camManager = FindAnyObjectByType<ARCameraManager>();
+            if (camManager != null)
+            {
+                camManager.requestedBackgroundRenderingMode = CameraBackgroundRenderingMode.BeforeOpaques;
+            }
         }
 
         private void OnEnable()
         {
             ARSession.stateChanged += OnStateChanged;
-            if (cameraManager != null)
-            {
-                cameraManager.frameReceived += OnCameraFrame;
-            }
         }
 
         private void OnDisable()
         {
             ARSession.stateChanged -= OnStateChanged;
-            if (cameraManager != null)
-            {
-                cameraManager.frameReceived -= OnCameraFrame;
-            }
         }
 
         private void Start()
@@ -44,8 +36,7 @@ namespace Mothlight.AR
             ARSession session = FindAnyObjectByType<ARSession>();
             if (session != null)
             {
-                // Синхронизация кадра с камерой убирает дёргание и «уезд» виртуального мира
-                session.matchFrameRateRequested = true;
+                session.matchFrameRateRequested = false;
             }
 
             if (Application.platform == RuntimePlatform.Android && !Permission.HasUserAuthorizedPermission(Permission.Camera))
@@ -55,53 +46,6 @@ namespace Mothlight.AR
             }
 
             OnStateChanged(new ARSessionStateChangedEventArgs(ARSession.state));
-        }
-
-        private void OnCameraFrame(ARCameraFrameEventArgs args)
-        {
-            if (configApplied || cameraManager == null)
-            {
-                return;
-            }
-
-            configApplied = true;
-            SelectBestFramerateConfig();
-        }
-
-        private void SelectBestFramerateConfig()
-        {
-            using NativeArray<XRCameraConfiguration> configs = cameraManager.GetConfigurations(Allocator.Temp);
-            if (!configs.IsCreated || configs.Length == 0)
-            {
-                return;
-            }
-
-            XRCameraConfiguration? best = null;
-            int bestFps = 0;
-            int bestPixels = 0;
-
-            for (int i = 0; i < configs.Length; i++)
-            {
-                XRCameraConfiguration cfg = configs[i];
-                int fps = cfg.framerate ?? 30;
-                int pixels = cfg.width * cfg.height;
-                if (cfg.width < 640)
-                {
-                    continue;
-                }
-
-                if (fps > bestFps || (fps == bestFps && pixels > bestPixels && pixels <= 1920 * 1080))
-                {
-                    best = cfg;
-                    bestFps = fps;
-                    bestPixels = pixels;
-                }
-            }
-
-            if (best.HasValue && bestFps > 30)
-            {
-                cameraManager.currentConfiguration = best.Value;
-            }
         }
 
         private void OnStateChanged(ARSessionStateChangedEventArgs args)

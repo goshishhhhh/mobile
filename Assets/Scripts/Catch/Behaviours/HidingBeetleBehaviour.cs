@@ -1,4 +1,6 @@
 using System.Collections;
+using Mothlight.AR;
+using Mothlight.Core;
 using UnityEngine;
 
 namespace Mothlight.Catch.Behaviours
@@ -7,9 +9,10 @@ namespace Mothlight.Catch.Behaviours
     {
         [SerializeField] private Vector2 visibleDurationRange = new(2.5f, 4f);
         [SerializeField] private Vector2 hiddenDurationRange = new(1.5f, 2.5f);
-        [SerializeField] private string hiddenMessage = "Ржавник спрятался — дождитесь, пока вылезет";
+        [SerializeField] private string hiddenMessage = "Ржавник спрятался, жди!";
 
         private bool hidden;
+        private float nextLightLureTime;
 
         public override string StatusSuffix => hidden ? "спрятался!" : "на виду";
 
@@ -32,7 +35,25 @@ namespace Mothlight.Catch.Behaviours
 
         protected override void OnBegin()
         {
+            nextLightLureTime = 0f;
             StartCoroutine(HideLoop());
+        }
+
+        private void Update()
+        {
+            if (!IsActive || !hidden || Time.unscaledTime < nextLightLureTime)
+            {
+                return;
+            }
+
+            if (AREnvironmentLight.Active != null && AREnvironmentLight.Active.IsBright)
+            {
+                nextLightLureTime = Time.unscaledTime + 2.5f;
+                SetHidden(false);
+                GameManager.Instance?.Audio?.PlayVulnerable();
+                GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
+                Context.Feedback.PlaySuccess("Свет выманил Ржавника!", playSound: false);
+            }
         }
 
         private IEnumerator HideLoop()

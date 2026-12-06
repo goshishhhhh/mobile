@@ -180,7 +180,8 @@ namespace Mothlight.Catch
         {
             GameManager game = GameManager.Instance;
             float baseThreshold = game != null ? game.Lantern.AccuracyThreshold : fallbackThreshold;
-            return Mathf.Clamp(baseThreshold + behaviour.ThresholdOffset, thresholdClamp.x, thresholdClamp.y);
+            float darkBonus = AREnvironmentLight.Active != null && AREnvironmentLight.Active.IsDark ? -0.07f : 0f;
+            return Mathf.Clamp(baseThreshold + behaviour.ThresholdOffset + darkBonus, thresholdClamp.x, thresholdClamp.y);
         }
 
         private void Catch(string message)

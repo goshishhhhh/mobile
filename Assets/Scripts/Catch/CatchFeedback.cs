@@ -12,6 +12,7 @@ namespace Mothlight.Catch
         [SerializeField] private Image flashImage;
         [SerializeField] private TMP_Text resultText;
         [SerializeField] private TMP_Text statusText;
+        [SerializeField] private GameObject statusContainer;
 
         [Header("Цвета")]
         [SerializeField] private Color successColor = new(1f, 0.8f, 0.3f);
@@ -58,12 +59,18 @@ namespace Mothlight.Catch
         public void ShowStatus(string text)
         {
             statusText.text = text;
-            statusText.gameObject.SetActive(true);
+            GameObject target = statusContainer != null ? statusContainer : statusText.gameObject;
+            target.SetActive(true);
+            if (target != statusText.gameObject)
+            {
+                statusText.gameObject.SetActive(true);
+            }
         }
 
         public void HideStatus()
         {
-            statusText.gameObject.SetActive(false);
+            GameObject target = statusContainer != null ? statusContainer : statusText.gameObject;
+            target.SetActive(false);
         }
 
         public void PlaySuccess(string message, bool playSound = true)

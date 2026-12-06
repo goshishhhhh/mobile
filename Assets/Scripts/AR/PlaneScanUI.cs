@@ -15,13 +15,13 @@ namespace Mothlight.AR
         [SerializeField] private Button fallbackButton;
 
         [Header("Тексты")]
-        [SerializeField] private string defaultHint = "Наведи камеру на пол\nи медленно води телефоном";
-        [SerializeField] private string foundHint = "Пол найден\nНаправь камеру в 1-2 м от себя";
-        [SerializeField] private string tapHint = "Коснись пола, чтобы призвать духа";
-        [SerializeField] private string initializingHint = "Запуск AR...\nМедленно води телефоном";
-        [SerializeField] private string lightHint = "Темновато для поиска пола\nМожешь призвать духа перед собой";
-        [SerializeField] private string motionHint = "Слишком быстро\nДвигай телефон плавнее";
-        [SerializeField] private string featuresHint = "Мало деталей на полу\nНаведи на текстуру или призови перед собой";
+        [SerializeField] private string defaultHint = "Призываем духа...";
+        [SerializeField] private string foundHint = "Призываем духа...";
+        [SerializeField] private string tapHint = "Призываем духа...";
+        [SerializeField] private string initializingHint = "Запуск AR...";
+        [SerializeField] private string lightHint = "Призываем духа...";
+        [SerializeField] private string motionHint = "Двигай телефон плавнее";
+        [SerializeField] private string featuresHint = "Призываем духа...";
         [SerializeField] private string relocalizingHint = "Потерян трекинг\nВернись чуть назад";
         [SerializeField] private string cameraHint = "Камера занята другим приложением";
         [SerializeField] private float rejectionDuration = 3f;
@@ -94,6 +94,33 @@ namespace Mothlight.AR
                 return rejection;
             }
 
+            if (ARSession.notTrackingReason == NotTrackingReason.CameraUnavailable)
+            {
+                return cameraHint;
+            }
+
+            ARSummonRift rift = spawner != null ? spawner.SummonRift : null;
+            if (rift != null && rift.IsActive)
+            {
+                if (!rift.IsLightingMet)
+                {
+                    return rift.LightRequirement == RiftLightRequirement.Bright
+                        ? "Слишком темно для разлома\nНаведи камеру на свет"
+                        : "Слишком светло для разлома\nНаведи камеру в тень";
+                }
+
+                if (!rift.AnyVisibleOnScreen)
+                {
+                    return rift.NearestOffscreenYawSign < 0f
+                        ? "Поверни камеру влево,\nчтобы найти разлом"
+                        : "Поверни камеру вправо,\nчтобы найти разлом";
+                }
+
+                return rift.TotalCount <= 1
+                    ? "Коснись разлома,\nчтобы призвать духа"
+                    : $"Коснись разломов ({rift.TotalCount - rift.RemainingCount}/{rift.TotalCount}),\nчтобы призвать духа";
+            }
+
             switch (ARSession.notTrackingReason)
             {
                 case NotTrackingReason.Initializing:
@@ -106,8 +133,6 @@ namespace Mothlight.AR
                     return featuresHint;
                 case NotTrackingReason.Relocalizing:
                     return relocalizingHint;
-                case NotTrackingReason.CameraUnavailable:
-                    return cameraHint;
             }
 
             if (spawner.TapPlacementEnabled)
@@ -115,7 +140,7 @@ namespace Mothlight.AR
                 return tapHint;
             }
 
-            return planeManager.trackables.count > 0 ? foundHint : defaultHint;
+            return planeManager != null && planeManager.trackables.count > 0 ? foundHint : defaultHint;
         }
 
         private void OnTapRejected(string message)

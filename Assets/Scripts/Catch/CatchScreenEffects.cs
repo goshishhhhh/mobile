@@ -64,6 +64,25 @@ namespace Mothlight.Catch
             }
         }
 
+        public int RemoveStrands(int count)
+        {
+            int removed = 0;
+            while (removed < count && strands.Count > 0)
+            {
+                int last = strands.Count - 1;
+                GameObject strand = strands[last];
+                strands.RemoveAt(last);
+                if (strand != null)
+                {
+                    Destroy(strand);
+                }
+
+                removed++;
+            }
+
+            return removed;
+        }
+
         public void ClearWeb()
         {
             foreach (GameObject strand in strands)

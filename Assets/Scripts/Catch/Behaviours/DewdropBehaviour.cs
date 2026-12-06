@@ -48,8 +48,11 @@ namespace Mothlight.Catch.Behaviours
 
         private void Hop()
         {
-            Vector2 offset = Random.insideUnitCircle * wanderRadius;
-            Context.View.GlideTo(origin + new Vector3(offset.x, 0f, offset.y));
+            Vector2 offset = Random.insideUnitCircle;
+            float rx = Mathf.Min(0.20f, wanderRadius * 0.35f);
+            float ry = Mathf.Min(0.14f, wanderRadius * 0.25f);
+            Vector3 delta = new Vector3(offset.x * rx, offset.y * ry, Random.Range(-0.12f, 0.12f));
+            Context.View.GlideTo(origin + delta);
         }
     }
 }

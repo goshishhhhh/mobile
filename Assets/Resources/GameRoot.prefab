@@ -4838,8 +4838,8 @@ MonoBehaviour:
   m_ChildAlignment: 1
   m_StartCorner: 0
   m_StartAxis: 0
-  m_CellSize: {x: 460, y: 700}
-  m_Spacing: {x: 40, y: 40}
+  m_CellSize: {x: 416, y: 700}
+  m_Spacing: {x: 24, y: 28}
   m_Constraint: 1
   m_ConstraintCount: 2
 --- !u!114 &5958859225387888945

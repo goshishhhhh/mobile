@@ -1,3 +1,4 @@
+using Mothlight.AR;
 using UnityEngine;
 
 namespace Mothlight.Catch.Behaviours
@@ -12,7 +13,14 @@ namespace Mothlight.Catch.Behaviours
         [SerializeField] private Color heatColor = new(1f, 0.35f, 0.05f);
         [SerializeField] private string explodeMessage = "БАХ! Пепельник взорвался, слишком долго целились";
 
+        private float aimElapsed;
+
         public override string StatusSuffix => $"рисуйте быстрее {maxAimTime:0.#} с";
+
+        protected override void OnBegin()
+        {
+            aimElapsed = 0f;
+        }
 
         private void Update()
         {
@@ -21,7 +29,17 @@ namespace Mothlight.Catch.Behaviours
                 return;
             }
 
-            float heat = Context.Drawer.CurrentStrokeDuration / maxAimTime;
+            if (!Context.Drawer.IsDrawing)
+            {
+                aimElapsed = 0f;
+            }
+            else
+            {
+                float rate = AREnvironmentLight.Active != null && AREnvironmentLight.Active.IsBright ? 0.6f : 1f;
+                aimElapsed += Time.deltaTime * rate;
+            }
+
+            float heat = aimElapsed / maxAimTime;
             float warning = Mathf.InverseLerp(warningStart, 1f, heat);
             Context.View.SetTint(heatColor, warning);
             Context.Effects.SetVignette(heatColor, warning * 0.5f);
@@ -36,6 +54,7 @@ namespace Mothlight.Catch.Behaviours
         public override void End(bool caught)
         {
             base.End(caught);
+            aimElapsed = 0f;
             Context.Effects.SetVignette(Color.clear, 0f);
         }
     }

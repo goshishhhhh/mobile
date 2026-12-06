@@ -101,22 +101,31 @@ Shader "Mothlight/LowPolyPixel"
                     flatNormal = -flatNormal;
                 }
 
+                float3 viewDir = normalize(GetWorldSpaceViewDir(input.positionWS));
                 Light mainLight = GetMainLight();
-                float ndl = saturate(dot(flatNormal, normalize(mainLight.direction)) * 0.5 + 0.5);
+                half lightPower = max(mainLight.color.r, max(mainLight.color.g, mainLight.color.b));
+                float3 lightDir = lightPower > 0.05h
+                    ? normalize(mainLight.direction)
+                    : normalize(viewDir + float3(0.28, 0.72, 0.18));
+                half3 lightCol = lightPower > 0.05h
+                    ? max(mainLight.color, half3(0.85h, 0.85h, 0.85h))
+                    : half3(1.08h, 1.05h, 1.02h);
 
-                float dither = Bayer4x4(floor(input.positionCS.xy / 3.0)) * _DitherStrength;
+                float ndl = saturate(dot(flatNormal, lightDir) * 0.5 + 0.5);
+
+                float dither = Bayer4x4(floor(input.positionCS.xy / 3.0)) * (_DitherStrength * 0.45);
                 float steps = max(2.0, floor(_ShadeSteps + 0.5));
                 float quantized = saturate(floor((ndl + dither) * steps + 0.25) / (steps - 1.0));
 
-                half3 lit = _BaseColor.rgb * (lerp(_AmbientStrength, 1.0, quantized) * mainLight.color);
+                half ambient = max((half)_AmbientStrength, 0.48h);
+                half3 lit = _BaseColor.rgb * (lerp(ambient, 1.15h, quantized) * lightCol);
 
-                float3 viewDir = normalize(GetWorldSpaceViewDir(input.positionWS));
                 float fresnel = pow(1.0 - saturate(dot(flatNormal, viewDir)), _RimPower);
                 float rimStep = step(0.42, fresnel + dither * 0.55);
-                half3 rimTint = max(_EmissionColor.rgb, _BaseColor.rgb * 0.7);
-                half3 rim = rimTint * (rimStep * _RimStrength * 0.70 + fresnel * _RimStrength * 0.30);
+                half3 rimTint = max(_EmissionColor.rgb, _BaseColor.rgb * 0.7h);
+                half3 rim = rimTint * (rimStep * _RimStrength * 0.70h + fresnel * _RimStrength * 0.30h);
 
-                half3 color = lit + _EmissionColor.rgb * 0.25 + rim;
+                half3 color = lit + _EmissionColor.rgb * 0.45h + rim;
                 return half4(color, 1.0);
             }
             ENDHLSL

@@ -23,6 +23,7 @@ namespace Mothlight.AR
         [SerializeField] private Transform lookTarget;
         [Tooltip("Чем больше, тем быстрее существо доворачивается к камере.")]
         [SerializeField] private float turnSharpness = 6f;
+        [SerializeField] private float cameraTiltPitch = 12f;
 
         [Header("Покачивание")]
         [SerializeField] private float bobAmplitude = 0.04f;
@@ -94,6 +95,10 @@ namespace Mothlight.AR
             visual = visualChild != null ? visualChild : transform;
             Transform shadowChild = transform.Find(ShadowName);
             shadow = shadowChild != null ? shadowChild.gameObject : null;
+            if (shadow != null)
+            {
+                shadow.SetActive(false);
+            }
         }
 
         private void Start()
@@ -201,6 +206,19 @@ namespace Mothlight.AR
             hiddenAmount = Mathf.MoveTowards(hiddenAmount, hiddenTarget, hideSpeed * Time.deltaTime);
 
             float bob = Mathf.Sin(Time.time * bobFrequency * FullCircle + bobPhase) * bobAmplitude;
+            bool attachedToCamera = lookTarget != null && transform.parent == lookTarget;
+
+            visual.localPosition = visualBasePosition + Vector3.up * (bob - hiddenAmount * hiddenDepth + spawnOffset);
+            transform.localScale = baseScale * (Mathf.Lerp(1f, hiddenScale, hiddenAmount) * effectScale * spawnScale);
+
+            if (attachedToCamera)
+            {
+                float roll = Mathf.Sin(Time.time * swayFrequency * FullCircle + swayPhase) * swayDegrees;
+                transform.localPosition = baseLocalPosition;
+                transform.localRotation = Quaternion.Euler(cameraTiltPitch, 180f, roll);
+                return;
+            }
+
             Vector3 desiredWorld = transform.parent != null
                 ? transform.parent.TransformPoint(baseLocalPosition)
                 : baseLocalPosition;
@@ -209,19 +227,18 @@ namespace Mothlight.AR
                 smoothedWorldAnchor = desiredWorld;
                 hasSmoothedWorld = true;
             }
-            else if ((desiredWorld - smoothedWorldAnchor).sqrMagnitude > 0.12f)
-            {
-                smoothedWorldAnchor = desiredWorld;
-            }
             else
             {
-                smoothedWorldAnchor = Vector3.Lerp(smoothedWorldAnchor, desiredWorld, 1f - Mathf.Exp(-16f * Time.deltaTime));
+                smoothedWorldAnchor = Vector3.Lerp(smoothedWorldAnchor, desiredWorld, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                Vector3 lag = desiredWorld - smoothedWorldAnchor;
+                const float maxLagDistance = 0.20f;
+                if (lag.sqrMagnitude > maxLagDistance * maxLagDistance)
+                {
+                    smoothedWorldAnchor = desiredWorld - lag.normalized * maxLagDistance;
+                }
             }
 
-            visual.localPosition = visualBasePosition + Vector3.up * (bob - hiddenAmount * hiddenDepth + spawnOffset);
             transform.position = smoothedWorldAnchor;
-            transform.localScale = baseScale * (Mathf.Lerp(1f, hiddenScale, hiddenAmount) * effectScale * spawnScale);
-
             FaceTarget();
         }
 
