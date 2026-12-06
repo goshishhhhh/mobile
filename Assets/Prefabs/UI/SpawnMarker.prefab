@@ -100,9 +100,17 @@ MonoBehaviour:
   iconImage: {fileID: 4394187425433429169}
   ringImage: {fileID: 7629436363657478409}
   distanceText: {fileID: 6183594205108886657}
+  labelBack: {fileID: 5493581403974257276}
+  labelBackImage: {fileID: 2237176892095653168}
   activeRingColor: {r: 1, g: 0.78, b: 0.35, a: 1}
   inactiveRingColor: {r: 0.6, g: 0.6, b: 0.75, a: 0.6}
-  silhouetteColor: {r: 0.05, g: 0.05, b: 0.08, a: 1}
+  lureRingColor: {r: 1, g: 0.88, b: 0.36, a: 1}
+  bossRingColor: {r: 0.8, g: 0.42, b: 1, a: 1}
+  defaultLabelColor: {r: 1, g: 1, b: 1, a: 1}
+  lureLabelColor: {r: 1, g: 0.9, b: 0.56, a: 1}
+  bossLabelColor: {r: 0.88, g: 0.68, b: 1, a: 1}
+  bossScale: 1.15
+  silhouetteColor: {r: 0.26, g: 0.3, b: 0.44, a: 0.96}
   inactiveAlpha: 0.65
   pulseSpeed: 4
   pulseAmount: 0.12
@@ -143,7 +151,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 109.2, y: 109.2}
+  m_SizeDelta: {x: 116, y: 116}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &6001036487641709561
 CanvasRenderer:
@@ -166,16 +174,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.12, g: 0.11, b: 0.18, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: d40754eb2d475934bb8e67b11f74af95, type: 3}
+  m_Sprite: {fileID: 21300000, guid: f51a6076b1e1e104d9f093006139c13a, type: 3}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -218,8 +226,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: -94}
-  m_SizeDelta: {x: 150, y: 44}
+  m_AnchoredPosition: {x: 0, y: -64}
+  m_SizeDelta: {x: 98, y: 28}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &4639884281461387435
 CanvasRenderer:
@@ -242,14 +250,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.04, g: 0.04, b: 0.08, a: 0.78}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  m_Sprite: {fileID: 21300000, guid: 01a1cb2f320efc44dbdcc88068b5ae71, type: 3}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -326,8 +334,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "120 \u043C"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 82a610b08431317459014d1d4728a785, type: 2}
+  m_sharedMaterial: {fileID: 4860051301521014100, guid: 82a610b08431317459014d1d4728a785, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -351,13 +359,13 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 28
-  m_fontSizeBase: 28
+  m_fontSize: 20
+  m_fontSizeBase: 20
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
   m_fontSizeMax: 72
-  m_fontStyle: 1
+  m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
   m_textAlignment: 65535
@@ -431,7 +439,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 95.200005, y: 95.200005}
+  m_SizeDelta: {x: 98, y: 98}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &1894301743938327404
 CanvasRenderer:
@@ -503,10 +511,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 2219020729023506473}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 1, y: 1}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
+  m_SizeDelta: {x: 128, y: 128}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &5120803967688108933
 CanvasRenderer:
@@ -536,9 +544,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: fe6d9973f0d313a478b820e7dd307eb4, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 191ce7cb2d08cca45806b361bb7e8ca9, type: 3}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1

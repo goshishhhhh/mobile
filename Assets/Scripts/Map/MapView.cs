@@ -17,6 +17,7 @@ namespace Mothlight.Map
         [SerializeField] private RectTransform content;
         [SerializeField] private RectTransform tileLayer;
         [SerializeField] private MapTileProvider tileProvider;
+        [SerializeField] private Material tileMaterial;
 
         [Header("Масштаб")]
         [SerializeField] private float zoom = 17f;
@@ -530,6 +531,10 @@ namespace Mothlight.Map
                 go.transform.SetParent(tileLayer, false);
                 image = go.GetComponent<RawImage>();
                 image.raycastTarget = false;
+                if (tileMaterial != null)
+                {
+                    image.material = tileMaterial;
+                }
             }
 
             return image;
@@ -545,7 +550,11 @@ namespace Mothlight.Map
         private Texture2D CreateFallbackTexture()
         {
             int size = WebMercator.TileSize;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Point
+            };
             var pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
             {

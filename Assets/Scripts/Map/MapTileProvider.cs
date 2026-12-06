@@ -12,7 +12,7 @@ namespace Mothlight.Map
         [Tooltip("Шаблон адреса тайла: {0} - зум, {1} - x, {2} - y.")]
         [SerializeField] private string urlTemplate = "https://tile.openstreetmap.org/{0}/{1}/{2}.png";
         [Tooltip("OSM требует User-Agent, идентифицирующий приложение.")]
-        [SerializeField] private string userAgent = "Mothlight/1.0 (Unity coursework AR game)";
+        [SerializeField] private string userAgent = "Mothlight/1.0 (Android AR)";
         [SerializeField] private int maxNetworkRequests = 4;
         [Tooltip("Параллельных чтений с диска (быстрые, декодируются в фоне).")]
         [SerializeField] private int maxDiskRequests = 8;
@@ -159,7 +159,7 @@ namespace Mothlight.Map
             if (texture != null)
             {
                 texture.wrapMode = TextureWrapMode.Clamp;
-                texture.filterMode = FilterMode.Bilinear;
+                texture.filterMode = FilterMode.Point;
                 Store(key, texture);
             }
 

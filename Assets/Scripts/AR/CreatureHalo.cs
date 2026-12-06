@@ -42,7 +42,7 @@ namespace Mothlight.AR
 
             Transform parent = transform.parent;
             Vector3 center = parent.TransformPoint(localCenter);
-            transform.SetPositionAndRotation(center - cameraTransform.forward * behindDistance, cameraTransform.rotation);
+            transform.SetPositionAndRotation(center + cameraTransform.forward * behindDistance, cameraTransform.rotation);
 
             Color color = sprite.color;
             color.a = baseAlpha * (1f + Mathf.Sin(Time.time * pulseSpeed + phase) * pulseAmount);

@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 1718261891520737563}
   - component: {fileID: 6680872648358762399}
   m_Layer: 0
-  m_Name: rosinka
+  m_Name: Rosinka
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -35,7 +35,6 @@ Transform:
   - {fileID: 37654725670635942}
   - {fileID: 7250550580026596542}
   - {fileID: 8648544285745480707}
-  - {fileID: 6916943130106711908}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &6495784240042695421
@@ -2345,7 +2344,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
+  - {fileID: 2100000, guid: fc369853b29ec9744be64b6515896263, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2521,6 +2520,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 9041418035176445249}
+  - {fileID: 6916943130106711908}
   m_Father: {fileID: 934437310093334240}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8540750647556238777
@@ -2549,12 +2549,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8540750647556238777}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.000000014901161, y: 0.06805852, z: 0.012423143}
-  m_LocalScale: {x: 0.6380587, y: 0.6380587, z: 0.6380587}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.000000028656078, y: 0.12784177, z: 0.02389066}
+  m_LocalScale: {x: 0.62, y: 0.62, z: 0.62}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 934437310093334240}
+  m_Father: {fileID: 37654725670635942}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &6443408925189014518
 SpriteRenderer:
@@ -2582,7 +2582,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2606,7 +2606,7 @@ SpriteRenderer:
   m_SortingOrder: -2
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: cf7992d2469fe3047a35e708802c9047, type: 3}
-  m_Color: {r: 0.90250003, g: 1, b: 1, a: 0.31319198}
+  m_Color: {r: 0.90250003, g: 1, b: 1, a: 0.12}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0

@@ -26,12 +26,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1764204166445123377}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.13854602, z: -0.005407676}
-  m_LocalScale: {x: 0.85058475, y: 0.85058475, z: 0.85058475}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.22889368, z: -0.009012793}
+  m_LocalScale: {x: 0.62, y: 0.62, z: 0.62}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 8718453858299317316}
+  m_Father: {fileID: 5678969515807406711}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &8185629836908913594
 SpriteRenderer:
@@ -59,7 +59,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -83,7 +83,7 @@ SpriteRenderer:
   m_SortingOrder: -2
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: cf7992d2469fe3047a35e708802c9047, type: 3}
-  m_Color: {r: 0.7075, g: 0.61, b: 1, a: 0.2726284}
+  m_Color: {r: 0.7075, g: 0.61, b: 1, a: 0.12}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -230,6 +230,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 5789580418466519506}
+  - {fileID: 5035677118371324716}
   m_Father: {fileID: 8718453858299317316}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4420566185480022007
@@ -2476,7 +2477,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
+  - {fileID: 2100000, guid: fc369853b29ec9744be64b6515896263, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2543,7 +2544,7 @@ GameObject:
   - component: {fileID: 1907544337406798032}
   - component: {fileID: 7520868305464298988}
   m_Layer: 0
-  m_Name: pautinnitsa
+  m_Name: Pautinnitsa
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2565,7 +2566,6 @@ Transform:
   - {fileID: 5678969515807406711}
   - {fileID: 1713267090221353335}
   - {fileID: 8372537766321605709}
-  - {fileID: 5035677118371324716}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2870462367355098649

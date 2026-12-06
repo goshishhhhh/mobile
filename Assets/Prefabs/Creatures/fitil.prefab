@@ -2244,7 +2244,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
+  - {fileID: 2100000, guid: fc369853b29ec9744be64b6515896263, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2311,7 +2311,7 @@ GameObject:
   - component: {fileID: 2207234007388219203}
   - component: {fileID: 6659694806288302961}
   m_Layer: 0
-  m_Name: fitil
+  m_Name: Fitil
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2333,7 +2333,6 @@ Transform:
   - {fileID: 3522030055750762826}
   - {fileID: 7947184237239458420}
   - {fileID: 2884208810345927485}
-  - {fileID: 6018299308054015547}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &3713695787370342151
@@ -2519,6 +2518,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 5245908708260013424}
+  - {fileID: 6018299308054015547}
   m_Father: {fileID: 2753761044232616958}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8302714372986400410
@@ -2547,12 +2547,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8302714372986400410}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.000000029802322, y: 0.36597034, z: -0.008451499}
-  m_LocalScale: {x: 0.6322126, y: 0.6322126, z: 0.6322126}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -0.000000046566125, y: 0.008078338, z: -0.013205466}
+  m_LocalScale: {x: 0.62, y: 0.62, z: 0.62}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2753761044232616958}
+  m_Father: {fileID: 3522030055750762826}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &2512836394893958940
 SpriteRenderer:
@@ -2580,7 +2580,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2604,7 +2604,7 @@ SpriteRenderer:
   m_SortingOrder: -2
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: cf7992d2469fe3047a35e708802c9047, type: 3}
-  m_Color: {r: 1, g: 0.9675, b: 0.805, a: 0.3024538}
+  m_Color: {r: 1, g: 0.9675, b: 0.805, a: 0.12}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0

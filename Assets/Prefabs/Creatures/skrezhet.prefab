@@ -2244,7 +2244,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
+  - {fileID: 2100000, guid: fc369853b29ec9744be64b6515896263, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2311,7 +2311,7 @@ GameObject:
   - component: {fileID: 1982688533419301121}
   - component: {fileID: 6843127124347102391}
   m_Layer: 0
-  m_Name: skrezhet
+  m_Name: Skrezhet
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2333,7 +2333,6 @@ Transform:
   - {fileID: 7074064247257802269}
   - {fileID: 5652316233368848662}
   - {fileID: 5089711245662917353}
-  - {fileID: 4959585000116234519}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &28995533186125411
@@ -2427,12 +2426,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5786940785566354625}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.000000029802322, y: 0.22233334, z: -0.035525426}
-  m_LocalScale: {x: 0.8052482, y: 0.8052482, z: 0.8052482}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -0.000000053218436, y: 0.3941358, z: -0.06343827}
+  m_LocalScale: {x: 0.62, y: 0.62, z: 0.62}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 5719122960436939372}
+  m_Father: {fileID: 7074064247257802269}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &9156606163109299949
 SpriteRenderer:
@@ -2460,7 +2459,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  - {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2484,7 +2483,7 @@ SpriteRenderer:
   m_SortingOrder: -2
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: cf7992d2469fe3047a35e708802c9047, type: 3}
-  m_Color: {r: 0.90250003, g: 1, b: 0.7075, a: 0.3435685}
+  m_Color: {r: 0.90250003, g: 1, b: 0.7075, a: 0.12}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -2631,6 +2630,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 118771273760991816}
+  - {fileID: 4959585000116234519}
   m_Father: {fileID: 5719122960436939372}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &445659161308827043
