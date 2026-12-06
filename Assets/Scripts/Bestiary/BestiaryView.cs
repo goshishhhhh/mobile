@@ -59,7 +59,7 @@ namespace Mothlight.Bestiary
                 card.Bind(creature, bestiary.GetCatchCount(creature));
             }
 
-            progressText.text = $"Открыто {bestiary.UnlockedCount} из {bestiary.TotalCount}   ·   Фонарь: ур. {bestiary.LanternLevel}";
+            progressText.text = $"{bestiary.UnlockedCount} из {bestiary.TotalCount}   /   фонарь ур. {bestiary.LanternLevel}";
         }
     }
 }

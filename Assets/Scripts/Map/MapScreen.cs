@@ -17,6 +17,7 @@ namespace Mothlight.Map
         [SerializeField] private RectTransform markerLayer;
         [SerializeField] private SpawnMarkerView markerPrefab;
         [SerializeField] private RectTransform playerMarker;
+        [SerializeField] private RectTransform headingArrow;
         [SerializeField] private RectTransform activationRing;
         [SerializeField] private RectTransform lightPool;
         [SerializeField] private float lightPoolScale = 2.4f;
@@ -57,6 +58,8 @@ namespace Mothlight.Map
 
         private readonly Dictionary<string, SpawnMarkerView> markers = new();
         private readonly List<string> removeBuffer = new();
+        private readonly List<SpawnMarkerView> markerBuffer = new();
+        private readonly List<Rect> placedLabelRects = new();
         private GameManager game;
         private LocationService location;
         private SpawnService spawns;
@@ -77,6 +80,8 @@ namespace Mothlight.Map
         private float appliedNight = -1f;
         private float poolBaseAlpha;
         private float trailBaseAlpha;
+        private float smoothHeading;
+        private bool hasHeading;
         private Coroutine waveRoutine;
 
         private void Awake()
@@ -123,6 +128,12 @@ namespace Mothlight.Map
                 OnPositionChanged(location.Position);
             }
 
+            Input.compass.enabled = true;
+            if (headingArrow != null)
+            {
+                headingArrow.gameObject.SetActive(false);
+            }
+
             UpdateRecenterButton();
             RebuildMarkers();
         }
@@ -161,6 +172,7 @@ namespace Mothlight.Map
 
             UpdateLanternRing();
             UpdateSky();
+            UpdateHeading();
 
             if (Time.unscaledTime >= nextTextUpdate)
             {
@@ -229,7 +241,7 @@ namespace Mothlight.Map
         {
             if (!location.HasPosition)
             {
-                ShowToast("Нет координат — дождитесь сигнала GPS");
+                ShowToast("Нет координат, дождитесь сигнала GPS");
                 return;
             }
 
@@ -237,7 +249,8 @@ namespace Mothlight.Map
             ShowToast(message);
             if (lured)
             {
-                game.Settings.Vibrate();
+                game.Audio?.PlayLanternLure();
+                game.Settings.Vibrate(HapticPattern.Success);
                 if (waveRoutine != null)
                 {
                     StopCoroutine(waveRoutine);
@@ -417,7 +430,121 @@ namespace Mothlight.Map
                 ((RectTransform)marker.transform).anchoredPosition = mapView.GeoToLocal(marker.Point.Position);
             }
 
+            ResolveLabelOverlaps();
             LayoutPlayer();
+        }
+
+        private void UpdateHeading()
+        {
+            if (headingArrow == null)
+            {
+                return;
+            }
+
+            if (!Input.compass.enabled || Input.compass.headingAccuracy < 0f || Input.compass.timestamp <= 0.0)
+            {
+                return;
+            }
+
+            float target = Input.compass.trueHeading;
+            if (!hasHeading)
+            {
+                smoothHeading = target;
+                hasHeading = true;
+            }
+            else
+            {
+                smoothHeading = Mathf.LerpAngle(smoothHeading, target, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
+            }
+
+            if (!headingArrow.gameObject.activeSelf)
+            {
+                headingArrow.gameObject.SetActive(true);
+            }
+
+            headingArrow.localEulerAngles = new Vector3(0f, 0f, -smoothHeading);
+        }
+
+        private static readonly Vector2[] LabelCandidateOffsets =
+        {
+            new(0f, -64f),
+            new(0f, 64f),
+            new(-54f, -64f),
+            new(54f, -64f),
+            new(-54f, 64f),
+            new(54f, 64f),
+            new(0f, -92f)
+        };
+
+        private void ResolveLabelOverlaps()
+        {
+            if (markers.Count == 0)
+            {
+                return;
+            }
+
+            markerBuffer.Clear();
+            foreach (SpawnMarkerView marker in markers.Values)
+            {
+                markerBuffer.Add(marker);
+            }
+
+            markerBuffer.Sort((a, b) =>
+            {
+                Vector2 pa = ((RectTransform)a.transform).anchoredPosition;
+                Vector2 pb = ((RectTransform)b.transform).anchoredPosition;
+                int cmpY = pa.y.CompareTo(pb.y);
+                return cmpY != 0 ? cmpY : pa.x.CompareTo(pb.x);
+            });
+
+            float rightLimit = markerLayer.parent is RectTransform layerParent
+                ? layerParent.rect.width * 0.5f - 150f
+                : 390f;
+
+            placedLabelRects.Clear();
+            foreach (SpawnMarkerView marker in markerBuffer)
+            {
+                if (marker.LabelRect == null)
+                {
+                    continue;
+                }
+
+                Vector2 pos = ((RectTransform)marker.transform).anchoredPosition;
+                Vector2 chosenOffset = LabelCandidateOffsets[0];
+                var chosenRect = new Rect(pos.x + chosenOffset.x - 50f, pos.y + chosenOffset.y - 16f, 100f, 32f);
+
+                for (int i = 0; i < LabelCandidateOffsets.Length; i++)
+                {
+                    Vector2 off = LabelCandidateOffsets[i];
+                    var candidate = new Rect(pos.x + off.x - 50f, pos.y + off.y - 16f, 100f, 32f);
+
+                    bool hitsZoomButtons = candidate.xMax > rightLimit && candidate.yMin < 145f && candidate.yMax > -145f;
+                    if (hitsZoomButtons)
+                    {
+                        continue;
+                    }
+
+                    bool overlaps = false;
+                    for (int j = 0; j < placedLabelRects.Count; j++)
+                    {
+                        if (placedLabelRects[j].Overlaps(candidate))
+                        {
+                            overlaps = true;
+                            break;
+                        }
+                    }
+
+                    if (!overlaps)
+                    {
+                        chosenOffset = off;
+                        chosenRect = candidate;
+                        break;
+                    }
+                }
+
+                marker.SetLabelOffset(chosenOffset);
+                placedLabelRects.Add(chosenRect);
+            }
         }
 
         private void LayoutPlayer()
@@ -458,40 +585,48 @@ namespace Mothlight.Map
         {
             LanternService lantern = game.Lantern;
             string xp = lantern.IsMaxLevel ? "макс." : $"{lantern.Xp}/{lantern.XpForNextLevel}";
-            lanternText.text = $"Фонарь ур. {lantern.Level} · опыт {xp} · радиус {Mathf.RoundToInt(lantern.ActivationRadius)} м";
+            lanternText.text = $"ур. {lantern.Level}   {xp}   {Mathf.RoundToInt(lantern.ActivationRadius)} м";
 
-            statusText.text = location.Status switch
+            string status = location.Status switch
             {
-                LocationStatus.Debug => "Отладка GPS: тапните по карте, чтобы переместиться",
-                LocationStatus.Starting => "Поиск сигнала GPS…",
+                LocationStatus.Debug => "Отладка GPS",
+                LocationStatus.Starting => "Поиск GPS...",
                 LocationStatus.Running when location.Accuracy > game.MaxCatchAccuracy =>
-                    $"Слабый сигнал GPS (±{Mathf.RoundToInt(location.Accuracy)} м)",
-                LocationStatus.Running => "GPS активен",
+                    $"GPS +-{Mathf.RoundToInt(location.Accuracy)} м",
                 _ => string.Empty
             };
+            bool showStatus = !string.IsNullOrEmpty(status);
+            if (statusText.gameObject.activeSelf != showStatus)
+            {
+                statusText.gameObject.SetActive(showStatus);
+            }
+            if (showStatus)
+            {
+                statusText.text = status;
+            }
 
             TimeSpan left = spawns.TimeUntilRefresh;
             SkyState skyState = sky.Current;
             string period = skyState.PhaseName;
             period = char.ToUpper(period[0]) + period[1..];
-            string sunEvent = skyState.NextSunEventText;
-            string head = string.IsNullOrEmpty(sunEvent) ? period : $"{period} · {sunEvent}";
             refreshText.text = left > TimeSpan.Zero
-                ? $"{head} · новые духи через {left.Minutes:00}:{left.Seconds:00}"
-                : head;
+                ? $"{period}   {left.Minutes:00}:{left.Seconds:00}"
+                : period;
 
+            int charge = Mathf.RoundToInt(lantern.Charge);
+            int maxCharge = Mathf.RoundToInt(lantern.MaxCharge);
             if (spawns.IsLureActive)
             {
                 TimeSpan lure = spawns.LureTimeLeft;
-                lanternLabel.text = $"Духи летят на свет {lure.Minutes:00}:{lure.Seconds:00}";
+                lanternLabel.text = $"Зов   {lure.Minutes:00}:{lure.Seconds:00}";
             }
             else if (lantern.CanLure)
             {
-                lanternLabel.text = "Поднять фонарь";
+                lanternLabel.text = $"Фонарь   {charge}/{maxCharge}";
             }
             else
             {
-                lanternLabel.text = $"Копится свет · {Mathf.RoundToInt(lantern.Charge / lantern.MaxCharge * 100f)}%";
+                lanternLabel.text = $"{charge}/{maxCharge}";
             }
         }
 
@@ -505,6 +640,8 @@ namespace Mothlight.Map
             string error = game.TryStartCatch(point);
             if (error != null)
             {
+                game.Audio?.PlayCatchMiss();
+                game.Settings.Vibrate(HapticPattern.Miss);
                 ShowToast(error);
             }
         }

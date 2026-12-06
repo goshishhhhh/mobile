@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Text;
+using Mothlight.Catch;
 using Mothlight.Data;
 using TMPro;
 using UnityEngine;
@@ -14,7 +17,7 @@ namespace Mothlight.Bestiary
         [SerializeField] private TMP_Text footerText;
 
         [Header("Непойманный вид")]
-        [SerializeField] private Color silhouetteColor = new(0.05f, 0.05f, 0.08f, 1f);
+        [SerializeField] private Color silhouetteColor = new(0.24f, 0.28f, 0.42f, 0.96f);
         [SerializeField] private string unknownName = "???";
         [SerializeField] private string unknownDescription = "Этот дух ещё не пойман.";
 
@@ -27,13 +30,48 @@ namespace Mothlight.Bestiary
             iconImage.color = unlocked ? Color.white : silhouetteColor;
             unknownMark.SetActive(!unlocked);
 
-            string when = $"Появляется: {TimeOfDay.Describe(creature.ActiveTimes)}";
+            string when = TimeOfDay.Describe(creature.ActiveTimes);
             nameText.text = unlocked ? creature.DisplayName : unknownName;
-            descriptionText.text = (unlocked ? creature.BestiaryDescription : unknownDescription) + "\n\n" + when;
-            string species = string.IsNullOrEmpty(creature.Species) ? string.Empty : $"{creature.Species} · ";
+            if (unlocked)
+            {
+                string runeLine = FormatRunes(creature.RuneSequence);
+                descriptionText.text = $"{creature.BestiaryDescription}\n\n{runeLine}\n<color=#A8AEC4>{when}</color>";
+            }
+            else
+            {
+                descriptionText.text = $"{unknownDescription}\n\n<color=#A8AEC4>{when}</color>";
+            }
+
             footerText.text = unlocked
-                ? $"{species}{RarityDisplayNames.Get(creature.Rarity)} · поймано: {catchCount}"
+                ? $"{RarityDisplayNames.Get(creature.Rarity)}   x{catchCount}"
                 : RarityDisplayNames.Get(creature.Rarity);
+        }
+
+        private static string FormatRunes(IReadOnlyList<RuneType> sequence)
+        {
+            if (sequence == null || sequence.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            if (sequence.Count == 1)
+            {
+                return $"<color=#FFCB57>Руна: {RuneDisplayNames.Get(sequence[0])}</color>";
+            }
+
+            var sb = new StringBuilder("<color=#FFCB57>Руны: ");
+            for (int i = 0; i < sequence.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(", ");
+                }
+
+                sb.Append(RuneDisplayNames.Get(sequence[i]));
+            }
+
+            sb.Append("</color>");
+            return sb.ToString();
         }
     }
 }

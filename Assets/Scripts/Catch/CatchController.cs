@@ -45,6 +45,7 @@ namespace Mothlight.Catch
 
         private CreatureBehaviour behaviour;
         private int attemptsLeft;
+        private int progressStep;
         private CreatureData targetCreature;
 
         public event Action<CreatureData> CreatureCaught;
@@ -105,6 +106,7 @@ namespace Mothlight.Catch
             var context = new CatchContext(this, feedback, effects, drawer, view, spawner.CameraTransform, targetCreature, fallbackRune);
 
             attemptsLeft = behaviour.GetMaxAttempts(maxAttempts);
+            progressStep = 0;
             IsActive = true;
             drawer.enabled = true;
             behaviour.Begin(context);
@@ -115,6 +117,8 @@ namespace Mothlight.Catch
         {
             if (IsActive)
             {
+                GameManager.Instance?.Audio?.PlayRuneStart();
+                GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
                 behaviour.OnStrokeStarted();
             }
         }
@@ -145,16 +149,21 @@ namespace Mothlight.Catch
                     Catch(outcome.Message ?? caughtMessage);
                     break;
                 case AttemptKind.Progress:
-                    feedback.PlaySuccess(outcome.Message);
+                    progressStep++;
+                    GameManager.Instance?.Audio?.PlayChainStep(progressStep);
+                    GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
+                    feedback.PlaySuccess(outcome.Message, playSound: false);
                     RefreshStatus();
                     break;
                 case AttemptKind.Ignored:
+                    GameManager.Instance?.Settings?.Vibrate(HapticPattern.Miss);
                     feedback.PlayMiss(outcome.Message ?? missMessage);
                     break;
                 default:
                     attemptsLeft--;
                     if (attemptsLeft > 0)
                     {
+                        GameManager.Instance?.Settings?.Vibrate(HapticPattern.Miss);
                         feedback.PlayMiss(outcome.Message ?? missMessage);
                         RefreshStatus();
                     }
@@ -178,7 +187,7 @@ namespace Mothlight.Catch
         {
             Finish(caught: true);
             feedback.PlaySuccess(message);
-            GameManager.Instance?.Settings.Vibrate();
+            GameManager.Instance?.Settings.Vibrate(HapticPattern.Success);
             spawner.Despawn(flyAway: false);
 
             BestiaryService bestiary = GameManager.Instance != null ? GameManager.Instance.Bestiary : null;
@@ -196,7 +205,21 @@ namespace Mothlight.Catch
         private void Escape(string message, bool explode)
         {
             Finish(caught: false);
-            feedback.PlayMiss(message);
+            GameManager game = GameManager.Instance;
+            if (game != null && game.Audio != null)
+            {
+                if (explode)
+                {
+                    game.Audio.PlayExplode();
+                }
+                else
+                {
+                    game.Audio.PlayEscape();
+                }
+            }
+
+            game?.Settings?.Vibrate(explode ? HapticPattern.Heavy : HapticPattern.Miss);
+            feedback.PlayMiss(message, playSound: game == null || game.Audio == null);
             spawner.Despawn(flyAway: true, explode);
             CreatureEscaped?.Invoke(targetCreature);
             StartCoroutine(ReturnToMapAfterDelay());
@@ -216,7 +239,7 @@ namespace Mothlight.Catch
         private void UpdateStatus()
         {
             string attempts = attemptsLeft > UnlimitedAttemptsDisplay ? "∞" : attemptsLeft.ToString();
-            string status = $"Руна: {RuneDisplayNames.Get(behaviour.CurrentRune)}   ·   Попыток: {attempts}";
+            string status = $"{RuneDisplayNames.Get(behaviour.CurrentRune)}   ({attempts})";
             string suffix = behaviour.StatusSuffix;
             feedback.ShowStatus(string.IsNullOrEmpty(suffix) ? status : $"{status}\n{suffix}");
         }

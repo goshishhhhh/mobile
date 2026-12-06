@@ -39,7 +39,7 @@ namespace Mothlight.UI
                 return;
             }
 
-            progressText.text = $"Фонарь ур. {game.Lantern.Level}   ·   Духов в бестиарии: {game.Bestiary.UnlockedCount} из {game.Bestiary.TotalCount}";
+            progressText.text = $"ур. {game.Lantern.Level}   /   {game.Bestiary.UnlockedCount} из {game.Bestiary.TotalCount}";
         }
     }
 }

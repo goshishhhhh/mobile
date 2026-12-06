@@ -10,7 +10,7 @@ namespace Mothlight.Catch.Behaviours
         [Range(0f, 1f)]
         [SerializeField] private float warningStart = 0.4f;
         [SerializeField] private Color heatColor = new(1f, 0.35f, 0.05f);
-        [SerializeField] private string explodeMessage = "БАХ! Пепельник взорвался — слишком долго целились";
+        [SerializeField] private string explodeMessage = "БАХ! Пепельник взорвался, слишком долго целились";
 
         public override string StatusSuffix => $"рисуйте быстрее {maxAimTime:0.#} с";
 

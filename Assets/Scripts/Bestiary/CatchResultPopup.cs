@@ -35,7 +35,7 @@ namespace Mothlight.Bestiary
             card.Bind(creature, registration.CatchCount);
 
             rewardText.text = registration.LeveledUp
-                ? $"+{registration.XpGained} опыта · Фонарь достиг уровня {registration.LanternLevel}!"
+                ? $"+{registration.XpGained} опыта   /   фонарь ур. {registration.LanternLevel}!"
                 : $"+{registration.XpGained} опыта фонаря";
 
             root.SetActive(true);

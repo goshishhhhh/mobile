@@ -26,6 +26,7 @@ namespace Mothlight.Core
         [SerializeField] private SkyService skyService;
         [SerializeField] private ARPreflight arPreflight;
         [SerializeField] private GameUI ui;
+        [SerializeField] private AudioService audioService;
 
         [Header("Проверки перед поимкой")]
         [SerializeField] private float maxCatchAccuracy = 100f;
@@ -54,6 +55,7 @@ namespace Mothlight.Core
         public LightTrailService Trail => trailService;
         public SkyService Sky => skyService;
         public GameUI UI => ui;
+        public AudioService Audio => audioService;
 
         private void Awake()
         {
@@ -66,6 +68,11 @@ namespace Mothlight.Core
             Instance = this;
             DontDestroyOnLoad(gameObject);
             sceneLoader = GetComponent<SceneLoader>();
+            if (audioService == null && !TryGetComponent(out audioService))
+            {
+                audioService = gameObject.AddComponent<AudioService>();
+            }
+
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
@@ -111,19 +118,19 @@ namespace Mothlight.Core
 
             if (!locationService.HasPosition)
             {
-                return "Нет координат — дождитесь сигнала GPS";
+                return "Нет координат, дождитесь сигнала GPS";
             }
 
             if (!locationService.IsDebug)
             {
                 if (locationService.FixAge > maxFixAge)
                 {
-                    return "Координаты устарели — дождитесь сигнала GPS";
+                    return "Координаты устарели, дождитесь сигнала GPS";
                 }
 
                 if (locationService.Accuracy > maxCatchAccuracy)
                 {
-                    return $"Слабый сигнал GPS (±{Mathf.RoundToInt(locationService.Accuracy)} м) — выйдите на открытое место";
+                    return $"Слабый сигнал GPS (+-{Mathf.RoundToInt(locationService.Accuracy)} м), выйдите на открытое место";
                 }
             }
 

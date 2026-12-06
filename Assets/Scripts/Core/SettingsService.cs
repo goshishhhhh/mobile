@@ -77,14 +77,14 @@ namespace Mothlight.Core
             SaveAndNotify();
         }
 
-        public void Vibrate()
+        public void Vibrate() => Vibrate(HapticPattern.Success);
+
+        public void Vibrate(HapticPattern pattern)
         {
-#if UNITY_ANDROID || UNITY_IOS
             if (Vibration)
             {
-                Handheld.Vibrate();
+                Haptics.Play(pattern);
             }
-#endif
         }
 
         private void ApplyVolume()

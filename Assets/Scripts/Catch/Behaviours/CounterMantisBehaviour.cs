@@ -1,4 +1,5 @@
 using System.Collections;
+using Mothlight.Core;
 using UnityEngine;
 
 namespace Mothlight.Catch.Behaviours
@@ -15,7 +16,7 @@ namespace Mothlight.Catch.Behaviours
 
         private bool vulnerable;
 
-        public override string StatusSuffix => vulnerable ? "УЯЗВИМ — рисуйте!" : "в защитной стойке";
+        public override string StatusSuffix => vulnerable ? "УЯЗВИМ, рисуйте!" : "в защитной стойке";
 
         public override AttemptOutcome EvaluateAttempt(bool runeCorrect)
         {
@@ -47,6 +48,12 @@ namespace Mothlight.Catch.Behaviours
         {
             vulnerable = value;
             Context.View.SetTint(value ? vulnerableColor : guardColor, tintStrength);
+            if (value)
+            {
+                GameManager.Instance?.Audio?.PlayVulnerable();
+                GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
+            }
+
             Context.RefreshStatus();
         }
     }

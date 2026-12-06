@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Mothlight.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -24,6 +25,7 @@ namespace Mothlight.Catch
         private bool isDrawing;
         private bool waitForRelease;
         private float strokeLength;
+        private float lastTickLength;
         private float strokeStartTime;
         private Coroutine clearRoutine;
 
@@ -128,6 +130,7 @@ namespace Mothlight.Catch
             ClearLine();
             isDrawing = true;
             strokeLength = 0f;
+            lastTickLength = 0f;
             strokeStartTime = Time.time;
             points.Clear();
             points.Add(position);
@@ -146,6 +149,12 @@ namespace Mothlight.Catch
             strokeLength += distance;
             points.Add(position);
             line.AddPoint(position);
+
+            if (strokeLength - lastTickLength >= 90f)
+            {
+                lastTickLength = strokeLength;
+                GameManager.Instance?.Audio?.PlayRuneTick(Mathf.Clamp01(strokeLength / 900f));
+            }
         }
 
         private void EndStroke()

@@ -1,4 +1,5 @@
 using System.Collections;
+using Mothlight.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -65,9 +66,31 @@ namespace Mothlight.Catch
             statusText.gameObject.SetActive(false);
         }
 
-        public void PlaySuccess(string message) => Play(message, successColor, successClip);
+        public void PlaySuccess(string message, bool playSound = true)
+        {
+            AudioService audio = playSound ? GameManager.Instance?.Audio : null;
+            if (audio != null)
+            {
+                audio.PlayCatchSuccess();
+                PlayVisuals(message, successColor);
+                return;
+            }
 
-        public void PlayMiss(string message) => Play(message, missColor, missClip);
+            Play(message, successColor, playSound ? successClip : null);
+        }
+
+        public void PlayMiss(string message, bool playSound = true)
+        {
+            AudioService audio = playSound ? GameManager.Instance?.Audio : null;
+            if (audio != null)
+            {
+                audio.PlayCatchMiss();
+                PlayVisuals(message, missColor);
+                return;
+            }
+
+            Play(message, missColor, playSound ? missClip : null);
+        }
 
         private void Play(string message, Color color, AudioClip clip)
         {
@@ -76,6 +99,11 @@ namespace Mothlight.Catch
                 audioSource.PlayOneShot(clip);
             }
 
+            PlayVisuals(message, color);
+        }
+
+        private void PlayVisuals(string message, Color color)
+        {
             Restart(ref flashRoutine, Flash(color));
             Restart(ref resultRoutine, ShowResult(message, color));
         }

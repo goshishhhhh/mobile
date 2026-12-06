@@ -33,7 +33,14 @@ namespace Mothlight.UI
         private void Awake()
         {
             volumeSlider.onValueChanged.AddListener(v => Apply(() => Game.Settings.Volume = v));
-            vibrationToggle.onValueChanged.AddListener(v => Apply(() => Game.Settings.Vibration = v));
+            vibrationToggle.onValueChanged.AddListener(v => Apply(() =>
+            {
+                Game.Settings.Vibration = v;
+                if (v)
+                {
+                    Game.Settings.Vibrate(HapticPattern.Click);
+                }
+            }));
             debugGpsToggle.onValueChanged.AddListener(v => Apply(() => Game.Settings.DebugGps = v));
             levelUpButton.onClick.AddListener(OnLevelUp);
             summonButton.onClick.AddListener(OnSummonNext);
@@ -109,13 +116,13 @@ namespace Mothlight.UI
             IReadOnlyList<CreatureData> creatures = Game.Bestiary.Database.Creatures;
             if (creatures.Count == 0 || !Game.Location.HasPosition)
             {
-                Game.UI.Dialog.Show("Не получилось", "Каталог пуст или неизвестна позиция игрока — откройте карту.");
+                Game.UI.Dialog.Show("Не получилось", "Каталог пуст или неизвестна позиция игрока, откройте карту.");
                 return;
             }
 
             CreatureData creature = creatures[summonIndex++ % creatures.Count];
             Game.Spawns.DebugSpawnNear(creature, Game.Location.Position);
-            Game.UI.Dialog.Show("Призыв", $"{creature.DisplayName} появился рядом на карте.\nВыходит:{TimeOfDay.Describe(creature.ActiveTimes)}.");
+            Game.UI.Dialog.Show("Призыв", $"{creature.DisplayName} появился рядом на карте.\nВыходит: {TimeOfDay.Describe(creature.ActiveTimes)}.");
         }
 
         private void OnSkyCycle()

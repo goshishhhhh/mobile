@@ -1,5 +1,7 @@
+using Mothlight.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace Mothlight.UI
 {
@@ -26,7 +28,15 @@ namespace Mothlight.UI
             pressed = false;
         }
 
-        public void OnPointerDown(PointerEventData eventData) => SetPressed(true);
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            SetPressed(true);
+            if (!TryGetComponent(out Selectable selectable) || selectable.IsInteractable())
+            {
+                GameManager.Instance?.Audio?.PlayClick();
+                GameManager.Instance?.Settings?.Vibrate(HapticPattern.Click);
+            }
+        }
 
         public void OnPointerUp(PointerEventData eventData) => SetPressed(false);
 

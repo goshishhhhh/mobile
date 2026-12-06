@@ -1,4 +1,5 @@
 using System.Collections;
+using Mothlight.Core;
 using UnityEngine;
 
 namespace Mothlight.Catch.Behaviours
@@ -11,7 +12,7 @@ namespace Mothlight.Catch.Behaviours
         [Tooltip("При таком числе нитей экран затянут полностью.")]
         [SerializeField] private int maxStrands = 14;
         [SerializeField] private string missMessage = "Паутинница плетёт быстрее!";
-        [SerializeField] private string escapeMessage = "Паутина затянула экран — паучиха ускользнула";
+        [SerializeField] private string escapeMessage = "Паутина затянула экран, паучиха ускользнула";
 
         public override string StatusSuffix => $"паутина {Context.Effects.StrandCount}/{maxStrands}";
 
@@ -54,6 +55,8 @@ namespace Mothlight.Catch.Behaviours
             }
 
             Context.Effects.AddStrands(count);
+            GameManager.Instance?.Audio?.PlayWeb();
+            GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
             Context.RefreshStatus();
 
             if (Context.Effects.StrandCount >= maxStrands)
