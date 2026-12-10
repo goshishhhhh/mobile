@@ -57,6 +57,10 @@ namespace Mothlight.Catch
         {
             drawer.enabled = false;
             runeHint.Hide();
+            if (GameManager.Instance != null && GameManager.Instance.IsTerrariumMode)
+            {
+                enabled = false;
+            }
         }
 
         private void OnEnable()

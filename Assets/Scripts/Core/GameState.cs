@@ -4,6 +4,7 @@ namespace Mothlight.Core
     {
         Menu,
         Map,
-        Catching
+        Catching,
+        Terrarium
     }
 }

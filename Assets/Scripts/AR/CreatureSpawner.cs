@@ -1,4 +1,5 @@
 using System;
+using Mothlight.Core;
 using Mothlight.Data;
 using Mothlight.UI;
 using UnityEngine;
@@ -55,6 +56,12 @@ namespace Mothlight.AR
 
         private void Awake()
         {
+            if (GameManager.Instance != null && GameManager.Instance.IsTerrariumMode)
+            {
+                enabled = false;
+                return;
+            }
+
             if (planeManager != null)
             {
                 planeManager.requestedDetectionMode = PlaneDetectionMode.None;

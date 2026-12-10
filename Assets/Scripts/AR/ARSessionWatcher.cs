@@ -1,4 +1,5 @@
 using Mothlight.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Android;
 using UnityEngine.UI;
@@ -13,7 +14,17 @@ namespace Mothlight.AR
 
         private void Awake()
         {
-            backButton.onClick.AddListener(ReturnToMap);
+            bool terrarium = GameManager.Instance != null && GameManager.Instance.IsTerrariumMode;
+            backButton.onClick.AddListener(terrarium ? ReturnToMenu : ReturnToMap);
+            if (terrarium)
+            {
+                TMP_Text label = backButton.GetComponentInChildren<TMP_Text>(true);
+                if (label != null)
+                {
+                    label.text = "< В меню";
+                }
+            }
+
             ARCameraManager camManager = FindAnyObjectByType<ARCameraManager>();
             if (camManager != null)
             {
@@ -71,12 +82,22 @@ namespace Mothlight.AR
                 return;
             }
 
-            game.UI.Dialog.Show("AR недоступен", message, "На карту", ReturnToMap);
+            bool terrarium = game.IsTerrariumMode;
+            game.UI.Dialog.Show(
+                "AR недоступен",
+                message,
+                terrarium ? "В меню" : "На карту",
+                terrarium ? ReturnToMenu : ReturnToMap);
         }
 
         private static void ReturnToMap()
         {
             GameManager.Instance?.ReturnToMap();
+        }
+
+        private static void ReturnToMenu()
+        {
+            GameManager.Instance?.GoToMenu();
         }
     }
 }

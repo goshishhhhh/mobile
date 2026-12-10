@@ -43,6 +43,8 @@ namespace Mothlight.Core
 
         public string CurrentSpawnKey { get; private set; }
 
+        public bool IsTerrariumMode { get; private set; }
+
         public float MaxCatchAccuracy => maxCatchAccuracy;
 
         public SceneLoader SceneLoader => sceneLoader;
@@ -92,16 +94,37 @@ namespace Mothlight.Core
 
         public void GoToMenu()
         {
+            IsTerrariumMode = false;
             SetState(GameState.Menu);
             sceneLoader.LoadMenu();
         }
 
         public void GoToMap()
         {
+            IsTerrariumMode = false;
             CurrentCreature = null;
             CurrentSpawnKey = null;
             SetState(GameState.Map);
             sceneLoader.LoadMap();
+        }
+
+        public void StartTerrarium()
+        {
+            if (arPreflight.IsRunning || sceneLoader.IsLoading)
+            {
+                return;
+            }
+
+            arPreflight.Run(
+                () =>
+                {
+                    IsTerrariumMode = true;
+                    CurrentCreature = null;
+                    CurrentSpawnKey = null;
+                    SetState(GameState.Terrarium);
+                    sceneLoader.LoadARCatch();
+                },
+                error => ui.ShowError("AR недоступен", error));
         }
 
         public string TryStartCatch(SpawnPoint point)
@@ -161,6 +184,7 @@ namespace Mothlight.Core
             arPreflight.Run(
                 () =>
                 {
+                    IsTerrariumMode = false;
                     CurrentCreature = creature;
                     CurrentSpawnKey = spawnKey;
                     SetState(GameState.Catching);
@@ -192,6 +216,9 @@ namespace Mothlight.Core
                 case GameState.Catching:
                     GoToMap();
                     break;
+                case GameState.Terrarium:
+                    GoToMenu();
+                    break;
                 case GameState.Map:
                     GoToMenu();
                     break;
@@ -216,7 +243,7 @@ namespace Mothlight.Core
         {
             if (sceneName == sceneLoader.ARCatchSceneName)
             {
-                return GameState.Catching;
+                return IsTerrariumMode ? GameState.Terrarium : GameState.Catching;
             }
 
             return sceneName == sceneLoader.MapSceneName ? GameState.Map : GameState.Menu;

@@ -1,3 +1,4 @@
+using Mothlight.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -42,6 +43,22 @@ namespace Mothlight.AR
 
         private void OnEnable()
         {
+            if (GameManager.Instance != null && GameManager.Instance.IsTerrariumMode)
+            {
+                if (hintRoot != null)
+                {
+                    hintRoot.SetActive(false);
+                }
+
+                if (fallbackButton != null)
+                {
+                    fallbackButton.gameObject.SetActive(false);
+                }
+
+                enabled = false;
+                return;
+            }
+
             spawned = spawner.SpawnedCreature != null;
             hintRoot.SetActive(!spawned);
             if (fallbackButton != null)

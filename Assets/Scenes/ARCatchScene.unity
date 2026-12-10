@@ -1069,7 +1069,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_PlanePrefab: {fileID: 709156360336516532, guid: 3a1e4e33cd7c18746af5a9cb80f994fc, type: 3}
-  m_DetectionMode: 0
+  m_DetectionMode: 3
 --- !u!114 &936186659
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2346,6 +2346,7 @@ GameObject:
   - component: {fileID: 1762002349}
   - component: {fileID: 1762002348}
   - component: {fileID: 1900000204}
+  - component: {fileID: 1900000206}
   m_Layer: 0
   m_Name: CatchSystems
   m_TagString: Untagged
@@ -3281,6 +3282,30 @@ MonoBehaviour:
   m_BlockingMask:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!114 &1900000206
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1762002347}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d84f2a6c9e1b4305a7c2e9f1b4d83061, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mothlight.AR.ARTerrariumController
+  hudParent: {fileID: 1367603210}
+  panelSprite: {fileID: 21300000, guid: 31195686fb2afc7449ac7897bfa53ca4, type: 3}
+  primaryButtonSprite: {fileID: 21300000, guid: a441a5a856864c94d86d0a1a3dbc4961, type: 3}
+  secondaryButtonSprite: {fileID: 21300000, guid: 5bd2b04ff83f7c4498e0cd9e5adb2b6a, type: 3}
+  badgeSprite: {fileID: 21300000, guid: 01a1cb2f320efc44dbdcc88068b5ae71, type: 3}
+  reticleSprite: {fileID: 21300000, guid: d2cc3fac77fc7534e9336813e77f7205, type: 3}
+  planeGridMaterial: {fileID: 2100000, guid: e7b24d8a1c6f4902b5e3a8c1d4f60928, type: 2}
+  lineMaterial: {fileID: 2100000, guid: 70850be894303ca4cb109c8905f887e9, type: 2}
+  pointCloudMaterial: {fileID: 2100000, guid: fc369853b29ec9744be64b6515896263, type: 2}
+  orbMaterial: {fileID: 2100000, guid: bd9ea16bd9ca6fd4b889c78f30614be4, type: 2}
+  burstPrefab: {fileID: 6567453494435097863, guid: cdc998058aee79940aa5447a714fcb3f, type: 3}
+  fallbackCreaturePrefab: {fileID: 1977957740014088680, guid: 41be6949911f4c54cafb27d20a6525ad, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
