@@ -30,6 +30,18 @@ namespace Mothlight.UI
 
         private void OnEnable()
         {
+            if (group == null)
+            {
+                group = GetComponent<CanvasGroup>();
+            }
+
+            if (scaleTarget == null)
+            {
+                scaleTarget = (RectTransform)transform;
+            }
+
+            group.interactable = true;
+            group.blocksRaycasts = true;
             IsClosing = false;
             Restart(OpenRoutine());
         }
@@ -38,6 +50,35 @@ namespace Mothlight.UI
         {
             routine = null;
             IsClosing = false;
+        }
+
+        public static void Show(GameObject window)
+        {
+            if (window == null)
+            {
+                return;
+            }
+
+            if (window.TryGetComponent(out PanelAnimator animator) && window.activeSelf)
+            {
+                if (animator.group == null)
+                {
+                    animator.group = animator.GetComponent<CanvasGroup>();
+                }
+
+                if (animator.scaleTarget == null)
+                {
+                    animator.scaleTarget = (RectTransform)animator.transform;
+                }
+
+                animator.IsClosing = false;
+                animator.group.interactable = true;
+                animator.group.blocksRaycasts = true;
+                animator.Restart(animator.OpenRoutine());
+                return;
+            }
+
+            window.SetActive(true);
         }
 
         public void Close(Action onClosed = null)
@@ -100,6 +141,8 @@ namespace Mothlight.UI
 
         private IEnumerator CloseRoutine(Action onClosed)
         {
+            group.interactable = false;
+            group.blocksRaycasts = false;
             float fromAlpha = group.alpha;
             for (float t = 0f; t < closeDuration; t += Time.unscaledDeltaTime)
             {

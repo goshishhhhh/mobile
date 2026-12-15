@@ -1,7 +1,6 @@
 using Mothlight.Data;
 using Mothlight.UI;
 using UnityEngine;
-using UnityEngine.XR.ARFoundation;
 
 namespace Mothlight.AR
 {
@@ -27,8 +26,11 @@ namespace Mothlight.AR
         private float currentTiltRoll;
         private bool hasManualRotation;
         private float bobPhase;
+        private float lastGlowBoost = -1f;
+        private float lastTapProgress = -1f;
+        private Vector3 anchorLocalOffset;
+        private Transform surfaceRoot;
 
-        public ARAnchor Anchor { get; private set; }
         public CreatureData Data { get; private set; }
         public bool IsOnVerticalSurface { get; private set; }
         public float UserScale { get; private set; } = 1f;
@@ -39,15 +41,17 @@ namespace Mothlight.AR
 
         public void Initialize(
             CreatureData data,
-            ARAnchor anchor,
+            Transform root,
             Transform cameraTransform,
             bool onVertical,
-            Sprite ringSprite)
+            Sprite ringSprite,
+            Vector3 localOffset = default)
         {
             Data = data;
-            Anchor = anchor;
+            surfaceRoot = root;
             camTransform = cameraTransform;
             IsOnVerticalSurface = onVertical;
+            anchorLocalOffset = localOffset;
             prefabBaseScale = transform.localScale;
             spawnTime = Time.unscaledTime;
             bobPhase = Random.value * FullCircle;
@@ -99,17 +103,24 @@ namespace Mothlight.AR
             AttachToAnchorTransform();
         }
 
-        public void ReattachAnchor(ARAnchor newAnchor, bool onVertical)
+        public void MoveOnLockedSurface(Vector3 localOffset, bool onVertical)
         {
-            Anchor = newAnchor;
+            if (IsOnVerticalSurface != onVertical || onVertical)
+            {
+                UserYaw = 0f;
+                hasManualRotation = false;
+            }
+
             IsOnVerticalSurface = onVertical;
+            anchorLocalOffset = localOffset;
             spawnTime = Time.unscaledTime;
             if (shadow != null)
             {
                 shadow.SetActive(!onVertical);
             }
 
-            AttachToAnchorTransform();
+            transform.localPosition = anchorLocalOffset;
+            UpdateFacingRotation(instant: true);
         }
 
         public void SetSelected(bool selected)
@@ -136,6 +147,11 @@ namespace Mothlight.AR
             if (float.IsNaN(deltaDegrees) || float.IsInfinity(deltaDegrees))
             {
                 return;
+            }
+
+            if (!hasManualRotation && !IsOnVerticalSurface)
+            {
+                UserYaw = transform.localEulerAngles.y;
             }
 
             hasManualRotation = true;
@@ -189,17 +205,17 @@ namespace Mothlight.AR
 
             if (selectionRing != null && IsSelected)
             {
-                float ringPulse = 0.40f + 0.04f * Mathf.Sin(t * 4.5f);
+                float ringPulse = 0.17f + 0.015f * Mathf.Sin(t * 3.8f);
                 selectionRing.transform.localScale = new Vector3(ringPulse, ringPulse, ringPulse);
             }
         }
 
         private void AttachToAnchorTransform()
         {
-            if (Anchor != null)
+            if (surfaceRoot != null)
             {
-                transform.SetParent(Anchor.transform, false);
-                transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                transform.SetParent(surfaceRoot, false);
+                transform.SetLocalPositionAndRotation(anchorLocalOffset, Quaternion.identity);
             }
 
             UpdateFacingRotation(instant: true);
@@ -208,9 +224,9 @@ namespace Mothlight.AR
         private void UpdateFacingRotation(bool instant = false)
         {
             Quaternion desired;
-            if (IsOnVerticalSurface && Anchor != null)
+            if (IsOnVerticalSurface && surfaceRoot != null)
             {
-                Vector3 outward = Anchor.transform.up;
+                Vector3 outward = surfaceRoot.up;
                 outward.y = 0f;
                 if (outward.sqrMagnitude < 0.0001f)
                 {
@@ -258,6 +274,14 @@ namespace Mothlight.AR
             float closeBoost = IsCameraClose ? 0.25f : 0f;
             float glowBoost = tapProgress * 0.85f + envBoost + closeBoost;
 
+            if (Mathf.Abs(glowBoost - lastGlowBoost) < 0.01f && Mathf.Abs(tapProgress - lastTapProgress) < 0.01f)
+            {
+                return;
+            }
+
+            lastGlowBoost = glowBoost;
+            lastTapProgress = tapProgress;
+
             if (glowBoost <= 0.001f)
             {
                 for (int i = 0; i < meshRenderers.Length; i++)
@@ -292,11 +316,11 @@ namespace Mothlight.AR
             selectionRing.transform.SetParent(transform, false);
             selectionRing.transform.localPosition = new Vector3(0f, 0.008f, 0f);
             selectionRing.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            selectionRing.transform.localScale = Vector3.one * 0.42f;
+            selectionRing.transform.localScale = Vector3.one * 0.18f;
 
             SpriteRenderer sr = selectionRing.AddComponent<SpriteRenderer>();
             sr.sprite = ringSprite;
-            sr.color = new Color(1f, 0.86f, 0.38f, 0.92f);
+            sr.color = new Color(1f, 0.88f, 0.45f, 0.50f);
             selectionRing.SetActive(false);
         }
     }

@@ -15,6 +15,12 @@ namespace Mothlight.UI
         private Vector3 baseScale;
         private float baseAlpha;
 
+        public float BaseAlpha
+        {
+            get => baseAlpha;
+            set => baseAlpha = value;
+        }
+
         private void Awake()
         {
             baseScale = transform.localScale;

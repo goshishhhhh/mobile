@@ -56,7 +56,7 @@ namespace Mothlight.Map
             double lat = latitudeDeg * DegToRad;
             double cosHourAngle = (Math.Cos(SunriseZenith * DegToRad) - Math.Sin(lat) * Math.Sin(declination))
                                   / (Math.Cos(lat) * Math.Cos(declination));
-            if (cosHourAngle is > 1.0 or < -1.0)
+            if (!(cosHourAngle >= -1.0 && cosHourAngle <= 1.0))
             {
                 sunriseUtc = sunsetUtc = default;
                 return false;

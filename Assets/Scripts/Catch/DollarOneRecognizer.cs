@@ -117,7 +117,7 @@ namespace Mothlight.Catch
         private static Vector2[] Resample(IReadOnlyList<Vector2> points, int count)
         {
             float interval = PathLength(points) / (count - 1);
-            if (interval <= Mathf.Epsilon)
+            if (interval <= 1e-4f)
             {
                 return null;
             }
@@ -131,7 +131,7 @@ namespace Mothlight.Catch
                 Vector2 current = points[i];
                 float segment = Vector2.Distance(previous, current);
 
-                while (accumulated + segment >= interval && segment > 0f)
+                while (accumulated + segment >= interval && segment > 0f && result.Count < count)
                 {
                     float t = (interval - accumulated) / segment;
                     Vector2 inserted = Vector2.Lerp(previous, current, t);

@@ -57,7 +57,7 @@ namespace Mothlight.UI
         public void Open()
         {
             Refresh();
-            root.SetActive(true);
+            PanelAnimator.Show(root);
         }
 
         public void Close()

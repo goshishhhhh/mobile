@@ -5,20 +5,22 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Mothlight.AR;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
 
 namespace Mothlight.Core
 {
     public class DebugScreenRecorder : MonoBehaviour
     {
-        private const int TargetWidth = 320;
+        private const int TargetWidth = 360;
         private const float CaptureIntervalSeconds = 0.65f;
-        private const int MaxFramesPerSession = 120;
+        private const int MaxFramesPerSession = 180;
         private const int MaxStoredSessions = 3;
         private const int JpegQuality = 75;
 
@@ -36,6 +38,11 @@ namespace Mothlight.Core
         private float fpsTimer;
         private int fpsFrames;
         private float latestAvgFps;
+        private string cachedSceneName;
+        private ARPlaneManager planeManager;
+        private ARAnchorManager anchorManager;
+        private ARPointCloudManager pointCloudManager;
+        private AROcclusionManager occlusionManager;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoStart()
@@ -59,7 +66,7 @@ namespace Mothlight.Core
             sessionDir = Path.Combine(root, $"session_{DateTime.Now:yyyyMMdd_HHmmss}");
             Directory.CreateDirectory(sessionDir);
             telemetryPath = Path.Combine(sessionDir, "telemetry.txt");
-            File.WriteAllText(telemetryPath, "frame,elapsedSec,scene,avgFps,frameMs,arState\n");
+            File.WriteAllText(telemetryPath, "frame,elapsedSec,scene,avgFps,frameMs,mode,arState,notTracking,planeMgr,curDetect,planesH,planesV,points,anchors,light,depth,camCfg\n");
 
             startTime = Time.unscaledTime;
             lastCaptureTime = startTime - CaptureIntervalSeconds;
@@ -134,11 +141,11 @@ namespace Mothlight.Core
                 float elapsed = now - startTime;
                 float frameMs = Time.unscaledDeltaTime * 1000f;
                 string sceneName = SceneManager.GetActiveScene().name;
-                string arState = ARSession.state.ToString();
                 float avgFps = latestAvgFps;
+                string arSnapshot = BuildArTelemetrySnapshot(sceneName);
 
                 AsyncGPUReadback.Request(captureRT, 0, TextureFormat.RGBA32, request =>
-                    OnReadback(request, index, elapsed, sceneName, avgFps, frameMs, arState));
+                    OnReadback(request, index, elapsed, sceneName, avgFps, frameMs, arSnapshot));
             }
         }
 
@@ -167,6 +174,92 @@ namespace Mothlight.Core
             workBuffer = new byte[width * height * 4];
         }
 
+        private string BuildArTelemetrySnapshot(string sceneName)
+        {
+            if (cachedSceneName != sceneName)
+            {
+                cachedSceneName = sceneName;
+                planeManager = FindAnyObjectByType<ARPlaneManager>(FindObjectsInactive.Include);
+                anchorManager = FindAnyObjectByType<ARAnchorManager>(FindObjectsInactive.Include);
+                pointCloudManager = FindAnyObjectByType<ARPointCloudManager>(FindObjectsInactive.Include);
+                occlusionManager = FindAnyObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
+            }
+            else if (pointCloudManager == null && planeManager != null)
+            {
+                pointCloudManager = planeManager.GetComponent<ARPointCloudManager>() ?? FindAnyObjectByType<ARPointCloudManager>(FindObjectsInactive.Include);
+            }
+            else if (occlusionManager == null)
+            {
+                occlusionManager = FindAnyObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
+            }
+
+            string mode = GameManager.Instance != null && GameManager.Instance.IsTerrariumMode ? "Terrarium" : "Catch";
+            string arState = ARSession.state.ToString();
+            string notTracking = ARSession.notTrackingReason.ToString();
+            string planeMgrState = planeManager == null ? "null" : (planeManager.enabled ? "on" : "off");
+
+            string curDetect = "None";
+            int planesH = 0;
+            int planesV = 0;
+            if (planeManager != null)
+            {
+                PlaneDetectionMode dm = planeManager.currentDetectionMode;
+                bool hasH = (dm & PlaneDetectionMode.Horizontal) != 0;
+                bool hasV = (dm & PlaneDetectionMode.Vertical) != 0;
+                curDetect = hasH && hasV ? "H+V" : (hasH ? "H" : (hasV ? "V" : "None"));
+
+                foreach (ARPlane plane in planeManager.trackables)
+                {
+                    if (plane == null || plane.subsumedBy != null || plane.trackingState == TrackingState.None)
+                    {
+                        continue;
+                    }
+
+                    if (plane.alignment == PlaneAlignment.Vertical || Mathf.Abs(plane.normal.y) < 0.55f)
+                    {
+                        planesV++;
+                    }
+                    else
+                    {
+                        planesH++;
+                    }
+                }
+            }
+
+            int points = 0;
+            if (pointCloudManager != null)
+            {
+                foreach (ARPointCloud cloud in pointCloudManager.trackables)
+                {
+                    if (cloud != null && cloud.positions.HasValue)
+                    {
+                        points += cloud.positions.Value.Length;
+                    }
+                }
+            }
+
+            int anchors = anchorManager != null ? anchorManager.trackables.count : 0;
+            float light = AREnvironmentLight.Active != null ? AREnvironmentLight.Active.NormalizedBrightness : -1f;
+            string depth = occlusionManager != null ? occlusionManager.currentEnvironmentDepthMode.ToString() : "None";
+            string camCfg = ARSessionWatcher.ActiveCameraConfigLabel;
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9:0.00},{10},{11}",
+                mode,
+                arState,
+                notTracking,
+                planeMgrState,
+                curDetect,
+                planesH,
+                planesV,
+                points,
+                anchors,
+                light,
+                depth,
+                camCfg);
+        }
+
         private void OnReadback(
             AsyncGPUReadbackRequest request,
             int index,
@@ -174,7 +267,7 @@ namespace Mothlight.Core
             string sceneName,
             float avgFps,
             float frameMs,
-            string arState)
+            string arSnapshot)
         {
             readbackPending = false;
             if (request.hasError || workBuffer == null)
@@ -221,7 +314,7 @@ namespace Mothlight.Core
                 sceneName,
                 avgFps,
                 frameMs,
-                arState);
+                arSnapshot);
             string tPath = telemetryPath;
 
             Task.Run(() =>

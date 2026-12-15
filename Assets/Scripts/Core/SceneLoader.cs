@@ -19,6 +19,7 @@ namespace Mothlight.Core
 
         public event Action<string> SceneLoadStarted;
         public event Action<string> SceneLoadCompleted;
+        public event Action<string> SceneLoadFailed;
 
         public bool IsLoading { get; private set; }
 
@@ -58,6 +59,7 @@ namespace Mothlight.Core
             {
                 Debug.LogError($"[SceneLoader] Сцена '{sceneName}' не найдена в Build Profiles.");
                 IsLoading = false;
+                SceneLoadFailed?.Invoke(sceneName);
                 if (fader != null)
                 {
                     fader.FadeInAsync(fadeInDuration);

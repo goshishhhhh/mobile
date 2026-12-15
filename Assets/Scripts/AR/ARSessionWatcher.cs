@@ -9,7 +9,10 @@ namespace Mothlight.AR
 {
     public class ARSessionWatcher : MonoBehaviour
     {
+        public static string ActiveCameraConfigLabel => "auto";
+
         [SerializeField] private Button backButton;
+        private ARCameraManager cameraManager;
         private bool errorShown;
 
         private void Awake()
@@ -25,10 +28,18 @@ namespace Mothlight.AR
                 }
             }
 
-            ARCameraManager camManager = FindAnyObjectByType<ARCameraManager>();
-            if (camManager != null)
+            ARSession session = FindAnyObjectByType<ARSession>();
+            if (session != null)
             {
-                camManager.requestedBackgroundRenderingMode = CameraBackgroundRenderingMode.BeforeOpaques;
+                session.matchFrameRateRequested = true;
+            }
+
+            cameraManager = FindAnyObjectByType<ARCameraManager>();
+            if (cameraManager != null)
+            {
+                cameraManager.requestedBackgroundRenderingMode = terrarium
+                    ? CameraBackgroundRenderingMode.AfterOpaques
+                    : CameraBackgroundRenderingMode.BeforeOpaques;
             }
         }
 
@@ -47,7 +58,7 @@ namespace Mothlight.AR
             ARSession session = FindAnyObjectByType<ARSession>();
             if (session != null)
             {
-                session.matchFrameRateRequested = false;
+                session.matchFrameRateRequested = true;
             }
 
             if (Application.platform == RuntimePlatform.Android && !Permission.HasUserAuthorizedPermission(Permission.Camera))

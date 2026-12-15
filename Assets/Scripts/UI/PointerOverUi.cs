@@ -9,6 +9,7 @@ namespace Mothlight.UI
     {
         private static readonly List<RaycastResult> Results = new();
         private static PointerEventData pointerData;
+        private static EventSystem cachedEventSystem;
 
         public static bool IsOverUi(Vector2 screenPosition)
         {
@@ -18,13 +19,18 @@ namespace Mothlight.UI
                 return false;
             }
 
-            pointerData ??= new PointerEventData(eventSystem);
+            if (pointerData == null || cachedEventSystem != eventSystem)
+            {
+                cachedEventSystem = eventSystem;
+                pointerData = new PointerEventData(eventSystem);
+            }
+
             pointerData.position = screenPosition;
             Results.Clear();
             eventSystem.RaycastAll(pointerData, Results);
             foreach (RaycastResult result in Results)
             {
-                if (result.gameObject.GetComponentInParent<Selectable>() != null)
+                if (result.gameObject != null && result.gameObject.GetComponentInParent<Selectable>() != null)
                 {
                     return true;
                 }

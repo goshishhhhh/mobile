@@ -76,6 +76,10 @@ namespace Mothlight.Core
             }
 
             SceneManager.sceneLoaded += OnSceneLoaded;
+            if (sceneLoader != null)
+            {
+                sceneLoader.SceneLoadFailed += OnSceneLoadFailed;
+            }
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -83,24 +87,46 @@ namespace Mothlight.Core
             SetState(StateForScene(scene.name));
         }
 
+        private void OnSceneLoadFailed(string _)
+        {
+            SetState(StateForScene(SceneManager.GetActiveScene().name));
+        }
+
         private void OnDestroy()
         {
             if (Instance == this)
             {
                 SceneManager.sceneLoaded -= OnSceneLoaded;
+                if (sceneLoader != null)
+                {
+                    sceneLoader.SceneLoadFailed -= OnSceneLoadFailed;
+                }
+
                 Instance = null;
             }
         }
 
         public void GoToMenu()
         {
+            if (sceneLoader.IsLoading || arPreflight.IsRunning)
+            {
+                return;
+            }
+
             IsTerrariumMode = false;
+            CurrentCreature = null;
+            CurrentSpawnKey = null;
             SetState(GameState.Menu);
             sceneLoader.LoadMenu();
         }
 
         public void GoToMap()
         {
+            if (sceneLoader.IsLoading || arPreflight.IsRunning)
+            {
+                return;
+            }
+
             IsTerrariumMode = false;
             CurrentCreature = null;
             CurrentSpawnKey = null;
@@ -118,6 +144,11 @@ namespace Mothlight.Core
             arPreflight.Run(
                 () =>
                 {
+                    if (sceneLoader.IsLoading)
+                    {
+                        return;
+                    }
+
                     IsTerrariumMode = true;
                     CurrentCreature = null;
                     CurrentSpawnKey = null;
@@ -184,6 +215,18 @@ namespace Mothlight.Core
             arPreflight.Run(
                 () =>
                 {
+                    if (sceneLoader.IsLoading)
+                    {
+                        return;
+                    }
+
+                    SpawnPoint activePoint = spawnKey != null && spawnService != null ? spawnService.GetByKey(spawnKey) : null;
+                    if (spawnKey != null && (activePoint == null || activePoint.IsExpired))
+                    {
+                        ui.ShowError("Дух уже исчез", "Пока шла подготовка камеры, дух улетел.");
+                        return;
+                    }
+
                     IsTerrariumMode = false;
                     CurrentCreature = creature;
                     CurrentSpawnKey = spawnKey;
@@ -206,7 +249,7 @@ namespace Mothlight.Core
 
         public void HandleBack()
         {
-            if (sceneLoader.IsLoading)
+            if (sceneLoader.IsLoading || arPreflight.IsRunning)
             {
                 return;
             }

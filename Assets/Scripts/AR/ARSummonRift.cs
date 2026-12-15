@@ -48,6 +48,7 @@ namespace Mothlight.AR
         }
 
         private readonly List<RiftNode> nodes = new();
+        private readonly List<GameObject> activeSparks = new();
         private readonly List<RaycastResult> uiHits = new();
         private PointerEventData pointerData;
         private RectTransform container;
@@ -79,6 +80,12 @@ namespace Mothlight.AR
             EnsureCanvasRaycaster();
             ResolveCamera();
             EnsureDirectionHint();
+        }
+
+        private void OnDisable()
+        {
+            StopAllCoroutines();
+            ClearNodes();
         }
 
         private void OnDestroy()
@@ -490,6 +497,7 @@ namespace Mothlight.AR
                 burstRects[i] = CreateSparkChild(container, new Vector2(22f, 22f), sparkColor);
                 burstRects[i].anchoredPosition = node.BasePos;
                 burstImgs[i] = burstRects[i].GetComponent<Image>();
+                activeSparks.Add(burstRects[i].gameObject);
             }
 
             if (node.Crack != null)
@@ -534,6 +542,7 @@ namespace Mothlight.AR
             {
                 if (burstRects[i] != null)
                 {
+                    activeSparks.Remove(burstRects[i].gameObject);
                     Destroy(burstRects[i].gameObject);
                 }
             }
@@ -649,6 +658,11 @@ namespace Mothlight.AR
 
         private void PollDirectTap()
         {
+            if (GameManager.Instance?.UI?.HasOpenWindow == true)
+            {
+                return;
+            }
+
             Pointer pointer = Pointer.current;
             if (pointer == null || !pointer.press.wasPressedThisFrame)
             {
@@ -710,8 +724,15 @@ namespace Mothlight.AR
                 return false;
             }
 
-            Button hitButton = topHit.GetComponentInParent<Button>();
-            return hitButton != null && !hitButton.transform.IsChildOf(transform);
+            Canvas ownCanvas = GetComponentInParent<Canvas>();
+            Canvas hitCanvas = topHit.GetComponentInParent<Canvas>();
+            if (ownCanvas != null && hitCanvas != null && hitCanvas.sortingOrder > ownCanvas.sortingOrder)
+            {
+                return true;
+            }
+
+            Selectable hitSelectable = topHit.GetComponentInParent<Selectable>();
+            return hitSelectable != null && !hitSelectable.transform.IsChildOf(transform);
         }
 
         private List<Vector3> PickWorldDirections(int count, bool tightReveal)
@@ -794,6 +815,16 @@ namespace Mothlight.AR
             }
 
             nodes.Clear();
+
+            for (int i = 0; i < activeSparks.Count; i++)
+            {
+                if (activeSparks[i] != null)
+                {
+                    Destroy(activeSparks[i]);
+                }
+            }
+
+            activeSparks.Clear();
         }
     }
 }

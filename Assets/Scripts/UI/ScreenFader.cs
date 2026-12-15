@@ -17,6 +17,28 @@ namespace Mothlight.UI
 
         public IEnumerator FadeTo(float target, float duration)
         {
+            if (routine != null)
+            {
+                StopCoroutine(routine);
+                routine = null;
+            }
+
+            yield return FadeToRoutine(target, duration);
+        }
+
+        public void FadeInAsync(float duration)
+        {
+            if (routine != null)
+            {
+                StopCoroutine(routine);
+                routine = null;
+            }
+
+            routine = StartCoroutine(FadeToRoutine(0f, duration));
+        }
+
+        private IEnumerator FadeToRoutine(float target, float duration)
+        {
             float from = group.alpha;
             group.blocksRaycasts = true;
 
@@ -28,16 +50,7 @@ namespace Mothlight.UI
 
             group.alpha = target;
             group.blocksRaycasts = target > 0.01f;
-        }
-
-        public void FadeInAsync(float duration)
-        {
-            if (routine != null)
-            {
-                StopCoroutine(routine);
-            }
-
-            routine = StartCoroutine(FadeTo(0f, duration));
+            routine = null;
         }
     }
 }

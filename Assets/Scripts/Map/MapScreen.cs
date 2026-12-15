@@ -79,6 +79,7 @@ namespace Mothlight.Map
         private float shownNight = -1f;
         private float appliedNight = -1f;
         private float poolBaseAlpha;
+        private UIBreathe lightPoolBreathe;
         private float trailBaseAlpha;
         private float smoothHeading;
         private bool hasHeading;
@@ -107,6 +108,7 @@ namespace Mothlight.Map
             spawns = game.Spawns;
             sky = game.Sky;
             poolBaseAlpha = lightPool.GetComponent<Image>().color.a;
+            lightPoolBreathe = lightPool.GetComponent<UIBreathe>();
             trailBaseAlpha = lightTrail.color.a;
 
             location.StatusChanged += OnStatusChanged;
@@ -140,6 +142,8 @@ namespace Mothlight.Map
 
         private void OnDestroy()
         {
+            Input.compass.enabled = false;
+
             if (location != null)
             {
                 location.StatusChanged -= OnStatusChanged;
@@ -154,6 +158,13 @@ namespace Mothlight.Map
             if (game != null && game.Trail != null)
             {
                 game.Trail.PointAdded -= OnTrailPointAdded;
+            }
+
+            if (mapView != null)
+            {
+                mapView.Panned -= OnMapPanned;
+                mapView.Tapped -= OnMapTapped;
+                mapView.ViewChanged -= LayoutAll;
             }
         }
 
@@ -296,9 +307,17 @@ namespace Mothlight.Map
             mapView.SetNightFactor(shownNight);
 
             Image pool = lightPool.GetComponent<Image>();
-            Color poolColor = pool.color;
-            poolColor.a = poolBaseAlpha * Mathf.Lerp(0.3f, 1f, shownNight);
-            pool.color = poolColor;
+            float poolAlpha = poolBaseAlpha * Mathf.Lerp(0.3f, 1f, shownNight);
+            if (lightPoolBreathe != null)
+            {
+                lightPoolBreathe.BaseAlpha = poolAlpha;
+            }
+            else
+            {
+                Color poolColor = pool.color;
+                poolColor.a = poolAlpha;
+                pool.color = poolColor;
+            }
 
             Color trailColor = lightTrail.color;
             trailColor.a = trailBaseAlpha * Mathf.Lerp(0.45f, 1f, shownNight);
@@ -388,8 +407,13 @@ namespace Mothlight.Map
 
             foreach (SpawnPoint point in spawns.Points)
             {
-                if (markers.ContainsKey(point.Key))
+                if (markers.TryGetValue(point.Key, out SpawnMarkerView existing))
                 {
+                    if (existing.Point != point)
+                    {
+                        existing.Bind(point, game.Bestiary.IsUnlocked(point.Creature));
+                    }
+
                     continue;
                 }
 
@@ -411,7 +435,8 @@ namespace Mothlight.Map
                 lightTrail.transform.SetAsFirstSibling();
             }
 
-            playerMarker.SetSiblingIndex(lightPool != null ? 2 : 1);
+            int playerIndex = 1 + (lightPool != null ? 1 : 0) + (lightTrail != null ? 1 : 0);
+            playerMarker.SetSiblingIndex(playerIndex);
 
             LayoutAll();
         }

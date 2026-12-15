@@ -59,7 +59,7 @@ namespace Mothlight.AR
             Active = this;
             if (cameraManager != null)
             {
-                cameraManager.requestedLightEstimation = LightEstimation.AmbientIntensity;
+                cameraManager.requestedLightEstimation = LightEstimation.AmbientIntensity | LightEstimation.AmbientColor;
                 cameraManager.frameReceived += OnFrameReceived;
             }
         }

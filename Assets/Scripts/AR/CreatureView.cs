@@ -167,6 +167,12 @@ namespace Mothlight.AR
                 return;
             }
 
+            if (glideRoutine != null)
+            {
+                StopCoroutine(glideRoutine);
+                glideRoutine = null;
+            }
+
             isVanishing = true;
             if (shadow != null)
             {
@@ -181,6 +187,12 @@ namespace Mothlight.AR
             if (isVanishing)
             {
                 return;
+            }
+
+            if (glideRoutine != null)
+            {
+                StopCoroutine(glideRoutine);
+                glideRoutine = null;
             }
 
             isVanishing = true;

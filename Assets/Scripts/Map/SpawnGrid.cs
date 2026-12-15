@@ -6,6 +6,7 @@ namespace Mothlight.Map
 {
     public sealed class SpawnGrid
     {
+        private const double MaxLatitude = 85.05112878;
         private const double DegToRad = Math.PI / 180.0;
         private const double RadToDeg = 180.0 / Math.PI;
         private const ulong GoldenGamma = 0x9E3779B97F4A7C15UL;
@@ -40,8 +41,10 @@ namespace Mothlight.Map
             Func<float, CreatureData> pick)
         {
             var result = new List<SpawnPoint>();
-            (double mx, double my) = ToMercator(center);
-            double radiusMercator = radiusMeters / Math.Cos(center.Latitude * DegToRad);
+            double clampedLat = Math.Clamp(center.Latitude, -MaxLatitude, MaxLatitude);
+            GeoCoordinate safeCenter = new(clampedLat, center.Longitude);
+            (double mx, double my) = ToMercator(safeCenter);
+            double radiusMercator = Math.Min(radiusMeters / Math.Cos(clampedLat * DegToRad), cellSize * 64.0);
 
             long minX = (long)Math.Floor((mx - radiusMercator) / cellSize);
             long maxX = (long)Math.Floor((mx + radiusMercator) / cellSize);
@@ -93,8 +96,9 @@ namespace Mothlight.Map
 
         private static (double x, double y) ToMercator(GeoCoordinate point)
         {
+            double clampedLat = Math.Clamp(point.Latitude, -MaxLatitude, MaxLatitude);
             double x = GeoCoordinate.EarthRadiusMeters * point.Longitude * DegToRad;
-            double y = GeoCoordinate.EarthRadiusMeters * Math.Log(Math.Tan(Math.PI / 4 + point.Latitude * DegToRad / 2));
+            double y = GeoCoordinate.EarthRadiusMeters * Math.Log(Math.Tan(Math.PI / 4 + clampedLat * DegToRad / 2));
             return (x, y);
         }
 

@@ -45,7 +45,7 @@ namespace Mothlight.UI
             onClosed = closed;
             index = 0;
             ShowPage();
-            root.SetActive(true);
+            PanelAnimator.Show(root);
         }
 
         public void Close()

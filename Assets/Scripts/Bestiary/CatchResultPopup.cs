@@ -38,7 +38,7 @@ namespace Mothlight.Bestiary
                 ? $"+{registration.XpGained} опыта   /   фонарь ур. {registration.LanternLevel}!"
                 : $"+{registration.XpGained} опыта фонаря";
 
-            root.SetActive(true);
+            PanelAnimator.Show(root);
         }
 
         private void OnContinueClicked()

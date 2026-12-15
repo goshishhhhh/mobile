@@ -20,6 +20,7 @@ namespace Mothlight.Catch.Behaviours
         private Vector3 prevForward;
         private bool hasPrevForward;
         private float nextShakeTime;
+        private bool enabledAccelerometer;
 
         public override string StatusSuffix
         {
@@ -46,7 +47,16 @@ namespace Mothlight.Catch.Behaviours
         public override void End(bool caught)
         {
             base.End(caught);
-            Context.Effects.ClearWeb();
+            DisableAccelerometerIfOwned();
+            if (Context != null && Context.Effects != null)
+            {
+                Context.Effects.ClearWeb();
+            }
+        }
+
+        private void OnDisable()
+        {
+            DisableAccelerometerIfOwned();
         }
 
         protected override void OnBegin()
@@ -58,14 +68,34 @@ namespace Mothlight.Catch.Behaviours
             if (Accelerometer.current != null && !Accelerometer.current.enabled)
             {
                 InputSystem.EnableDevice(Accelerometer.current);
+                enabledAccelerometer = true;
             }
 
             StartCoroutine(WeaveLoop());
         }
 
+        private void DisableAccelerometerIfOwned()
+        {
+            if (!enabledAccelerometer)
+            {
+                return;
+            }
+
+            enabledAccelerometer = false;
+            if (Accelerometer.current != null && Accelerometer.current.enabled)
+            {
+                InputSystem.DisableDevice(Accelerometer.current);
+            }
+        }
+
         private void Update()
         {
-            if (!IsActive || Context.Effects.StrandCount == 0 || Time.unscaledTime < nextShakeTime)
+            if (!IsActive)
+            {
+                return;
+            }
+
+            if (Context.Effects.StrandCount == 0 || Time.unscaledTime < nextShakeTime)
             {
                 SampleMotion();
                 return;

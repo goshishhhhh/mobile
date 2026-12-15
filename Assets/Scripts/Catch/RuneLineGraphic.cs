@@ -68,22 +68,33 @@ namespace Mothlight.Catch
                 previous = current;
             }
 
+            const int MaxVertices = 65000;
             Color glowColor = color;
             glowColor.a = color.a * glowAlpha;
             Color coreColor = Color.Lerp(color, Color.white, coreWhiten);
             coreColor.a = color.a;
 
+            foreach (Vector2Int cell in coreCells)
+            {
+                if (vh.currentVertCount + 4 > MaxVertices)
+                {
+                    break;
+                }
+
+                AddCell(vh, cell, step, coreColor);
+            }
+
             foreach (Vector2Int cell in glowCells)
             {
+                if (vh.currentVertCount + 4 > MaxVertices)
+                {
+                    break;
+                }
+
                 if (!coreCells.Contains(cell))
                 {
                     AddCell(vh, cell, step, glowColor);
                 }
-            }
-
-            foreach (Vector2Int cell in coreCells)
-            {
-                AddCell(vh, cell, step, coreColor);
             }
         }
 

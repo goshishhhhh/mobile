@@ -41,7 +41,7 @@ namespace Mothlight.UI
             secondaryLabel.text = secondary ?? string.Empty;
             onSecondary = secondaryAction;
 
-            root.SetActive(true);
+            PanelAnimator.Show(root);
         }
 
         public void Dismiss()

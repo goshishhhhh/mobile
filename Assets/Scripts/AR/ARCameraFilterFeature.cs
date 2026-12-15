@@ -114,6 +114,11 @@ namespace Mothlight.AR
                 return;
             }
 
+            if (GameManager.Instance != null && GameManager.Instance.IsTerrariumMode)
+            {
+                return;
+            }
+
             Camera cam = renderingData.cameraData.camera;
             if (cam == null || !cam.TryGetComponent(out ARCameraBackground bg))
             {

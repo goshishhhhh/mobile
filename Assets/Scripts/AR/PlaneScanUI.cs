@@ -99,6 +99,14 @@ namespace Mothlight.AR
             }
         }
 
+        public void HideFallbackButton()
+        {
+            if (fallbackButton != null)
+            {
+                fallbackButton.gameObject.SetActive(false);
+            }
+        }
+
         private void OnFallbackClicked()
         {
             spawner.SpawnInFrontOfCamera();

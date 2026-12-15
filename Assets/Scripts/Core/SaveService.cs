@@ -200,7 +200,14 @@ namespace Mothlight.Core
 
             if (!File.Exists(path) && File.Exists(tempPath))
             {
-                File.Move(tempPath, path);
+                try
+                {
+                    File.Move(tempPath, path);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[SaveService] Не удалось восстановить временный файл: {e.Message}");
+                }
             }
 
             if (!File.Exists(path))
@@ -217,8 +224,21 @@ namespace Mothlight.Core
                 }
 
                 loaded.catches ??= new List<CatchRecord>();
+                loaded.catches.RemoveAll(c => c == null || string.IsNullOrEmpty(c.creatureId));
                 loaded.consumedSpawns ??= new List<string>();
+                loaded.consumedSpawns.RemoveAll(string.IsNullOrEmpty);
                 loaded.trail ??= new List<TrailPoint>();
+                loaded.trail.RemoveAll(t => t == null);
+                if (float.IsNaN(loaded.lanternCharge) || float.IsInfinity(loaded.lanternCharge) || loaded.lanternCharge < 0f)
+                {
+                    loaded.lanternCharge = 0f;
+                }
+
+                if (loaded.chargeStampUtc < 0L || loaded.chargeStampUtc > DateTime.MaxValue.Ticks)
+                {
+                    loaded.chargeStampUtc = 0L;
+                }
+
                 loaded.version = ProgressData.CurrentVersion;
                 Debug.Log($"[SaveService] Загружен прогресс: {loaded.catches.Count} видов, файл {path}");
                 return loaded;
@@ -226,7 +246,15 @@ namespace Mothlight.Core
             catch (Exception e)
             {
                 Debug.LogError($"[SaveService] Файл сохранения повреждён ({e.Message}), начинаем заново.");
-                File.Copy(path, path + CorruptSuffix, true);
+                try
+                {
+                    File.Copy(path, path + CorruptSuffix, true);
+                }
+                catch (Exception copyEx)
+                {
+                    Debug.LogWarning($"[SaveService] Не удалось сохранить копию битого файла: {copyEx.Message}");
+                }
+
                 return new ProgressData();
             }
         }

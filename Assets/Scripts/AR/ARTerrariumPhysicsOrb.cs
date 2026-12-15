@@ -6,17 +6,26 @@ namespace Mothlight.AR
 {
     public class ARTerrariumPhysicsOrb : MonoBehaviour
     {
+        private const float MaxLifetime = 12f;
+
         private Rigidbody rb;
+        private PhysicsMaterial ownedMaterial;
+        private Vector3 initialScale;
+        private float spawnTime;
         private float nextBounceFxTime;
         private float fallKillY = -8f;
         private int bounceCount;
+        private bool paused;
+        private float pausedAt;
 
         public event Action<Vector3> Bounced;
 
         public bool HasLanded { get; private set; }
 
-        public void Initialize(Vector3 initialVelocity)
+        public void Initialize(Vector3 initialVelocity, PhysicsMaterial sharedMaterial = null)
         {
+            spawnTime = Time.unscaledTime;
+            initialScale = transform.localScale;
             fallKillY = transform.position.y - 8f;
 
             SphereCollider col = GetComponent<SphereCollider>();
@@ -25,13 +34,21 @@ namespace Mothlight.AR
                 col = gameObject.AddComponent<SphereCollider>();
             }
 
-            col.material = new PhysicsMaterial("TerrariumOrbPhysics")
+            if (sharedMaterial != null)
             {
-                bounciness = 0.46f,
-                dynamicFriction = 0.6f,
-                staticFriction = 0.7f,
-                bounceCombine = PhysicsMaterialCombine.Maximum
-            };
+                col.material = sharedMaterial;
+            }
+            else
+            {
+                ownedMaterial = new PhysicsMaterial("TerrariumOrbPhysics")
+                {
+                    bounciness = 0.46f,
+                    dynamicFriction = 0.6f,
+                    staticFriction = 0.7f,
+                    bounceCombine = PhysicsMaterialCombine.Maximum
+                };
+                col.material = ownedMaterial;
+            }
 
             rb = GetComponent<Rigidbody>();
             if (rb == null)
@@ -46,23 +63,70 @@ namespace Mothlight.AR
             rb.linearVelocity = initialVelocity;
         }
 
+        public void SetPaused(bool value)
+        {
+            if (rb == null || paused == value)
+            {
+                return;
+            }
+
+            paused = value;
+            if (paused)
+            {
+                pausedAt = Time.unscaledTime;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.isKinematic = true;
+            }
+            else
+            {
+                spawnTime += Time.unscaledTime - pausedAt;
+                rb.isKinematic = false;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (ownedMaterial != null)
+            {
+                Destroy(ownedMaterial);
+                ownedMaterial = null;
+            }
+        }
+
         private void Update()
         {
+            if (paused)
+            {
+                return;
+            }
+
             if (transform.position.y < fallKillY)
             {
                 Destroy(gameObject);
+                return;
+            }
+
+            float age = Time.unscaledTime - spawnTime;
+            if (age >= MaxLifetime)
+            {
+                Destroy(gameObject);
+            }
+            else if (age > MaxLifetime - 0.4f)
+            {
+                float t = Mathf.Clamp01((MaxLifetime - age) / 0.4f);
+                transform.localScale = initialScale * t;
             }
         }
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (collision.relativeVelocity.magnitude < 0.35f)
+            HasLanded = true;
+            if (collision.relativeVelocity.magnitude < 0.65f || bounceCount >= 2)
             {
-                HasLanded = true;
                 return;
             }
 
-            HasLanded = true;
             if (Time.unscaledTime < nextBounceFxTime)
             {
                 return;

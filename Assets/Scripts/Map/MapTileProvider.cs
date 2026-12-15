@@ -31,8 +31,11 @@ namespace Mothlight.Map
         private readonly Dictionary<long, LinkedListNode<long>> lruNodes = new();
         private readonly Dictionary<long, List<Action<Texture2D>>> pending = new();
         private readonly LinkedList<(int z, int x, int y)> queue = new();
+        private readonly HashSet<UnityWebRequest> activeRequests = new();
         private int activeNetwork;
         private int activeDisk;
+
+        public event Action<Texture2D> TextureEvicted;
 
         public void Request(int zoom, int x, int y, Action<Texture2D> callback)
         {
@@ -125,42 +128,55 @@ namespace Mothlight.Map
 
             long key = MakeKey(zoom, x, y);
             Texture2D texture = null;
+            bool fallBackToNetwork = false;
 
             string url = fromDisk ? new Uri(DiskPath(zoom, x, y)).AbsoluteUri : string.Format(urlTemplate, zoom, x, y);
             using (UnityWebRequest request = UnityWebRequestTexture.GetTexture(url, true))
             {
-                if (!fromDisk)
+                activeRequests.Add(request);
+                try
                 {
-                    request.SetRequestHeader("User-Agent", userAgent);
-                    request.timeout = requestTimeoutSeconds;
-                }
-
-                yield return request.SendWebRequest();
-
-                if (request.result == UnityWebRequest.Result.Success)
-                {
-                    texture = DownloadHandlerTexture.GetContent(request);
                     if (!fromDisk)
                     {
-                        SaveToDisk(zoom, x, y, request.downloadHandler.data);
+                        request.SetRequestHeader("User-Agent", userAgent);
+                        request.timeout = requestTimeoutSeconds;
+                    }
+
+                    yield return request.SendWebRequest();
+
+                    if (this == null)
+                    {
+                        yield break;
+                    }
+
+                    if (request.result == UnityWebRequest.Result.Success)
+                    {
+                        texture = DownloadHandlerTexture.GetContent(request);
+                        if (texture != null && !fromDisk)
+                        {
+                            SaveToDisk(zoom, x, y, request.downloadHandler.data);
+                        }
+                        else if (texture == null && fromDisk)
+                        {
+                            TryDelete(DiskPath(zoom, x, y));
+                            fallBackToNetwork = true;
+                        }
+                    }
+                    else if (fromDisk)
+                    {
+                        TryDelete(DiskPath(zoom, x, y));
+                        fallBackToNetwork = true;
+                        Debug.LogWarning($"[MapTileProvider] Тайл {zoom}/{x}/{y} с диска не прочитан: {request.error}");
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[MapTileProvider] Тайл {zoom}/{x}/{y} не загружен: {request.error}");
                     }
                 }
-                else if (fromDisk)
+                finally
                 {
-                    TryDelete(DiskPath(zoom, x, y));
-                    Debug.LogWarning($"[MapTileProvider] Тайл {zoom}/{x}/{y} с диска не прочитан: {request.error}");
+                    activeRequests.Remove(request);
                 }
-                else
-                {
-                    Debug.LogWarning($"[MapTileProvider] Тайл {zoom}/{x}/{y} не загружен: {request.error}");
-                }
-            }
-
-            if (texture != null)
-            {
-                texture.wrapMode = TextureWrapMode.Clamp;
-                texture.filterMode = FilterMode.Point;
-                Store(key, texture);
             }
 
             if (fromDisk)
@@ -170,6 +186,19 @@ namespace Mothlight.Map
             else
             {
                 activeNetwork--;
+            }
+
+            if (fallBackToNetwork && Application.internetReachability != NetworkReachability.NotReachable)
+            {
+                queue.AddFirst((zoom, x, y));
+                yield break;
+            }
+
+            if (texture != null)
+            {
+                texture.wrapMode = TextureWrapMode.Clamp;
+                texture.filterMode = FilterMode.Point;
+                Store(key, texture);
             }
 
             if (pending.Remove(key, out List<Action<Texture2D>> waiters))
@@ -193,6 +222,7 @@ namespace Mothlight.Map
                 lruNodes.Remove(oldest);
                 if (memory.Remove(oldest, out Texture2D evicted))
                 {
+                    TextureEvicted?.Invoke(evicted);
                     Destroy(evicted);
                 }
             }
@@ -256,6 +286,22 @@ namespace Mothlight.Map
 
         private void OnDestroy()
         {
+            foreach (UnityWebRequest request in activeRequests)
+            {
+                try
+                {
+                    request.Abort();
+                    request.Dispose();
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            activeRequests.Clear();
+            queue.Clear();
+            pending.Clear();
+
             foreach (Texture2D texture in memory.Values)
             {
                 Destroy(texture);

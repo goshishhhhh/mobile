@@ -26,14 +26,16 @@ namespace Mothlight.Map
             double a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
                        + Math.Cos(Latitude * DegToRad) * Math.Cos(other.Latitude * DegToRad)
                        * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-            return 2 * EarthRadiusMeters * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+            double clampedA = Math.Min(1.0, Math.Max(0.0, a));
+            return 2 * EarthRadiusMeters * Math.Atan2(Math.Sqrt(clampedA), Math.Sqrt(1 - clampedA));
         }
 
         public GeoCoordinate Offset(double northMeters, double eastMeters)
         {
-            double dLat = northMeters / EarthRadiusMeters * RadToDeg;
-            double dLon = eastMeters / (EarthRadiusMeters * Math.Cos(Latitude * DegToRad)) * RadToDeg;
-            return new GeoCoordinate(Latitude + dLat, Longitude + dLon);
+            double nextLat = Math.Clamp(Latitude + northMeters / EarthRadiusMeters * RadToDeg, -89.9, 89.9);
+            double cosLat = Math.Max(0.001, Math.Cos(Latitude * DegToRad));
+            double dLon = eastMeters / (EarthRadiusMeters * cosLat) * RadToDeg;
+            return new GeoCoordinate(nextLat, Longitude + dLon);
         }
 
         public override string ToString()

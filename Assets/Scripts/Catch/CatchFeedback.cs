@@ -38,22 +38,29 @@ namespace Mothlight.Catch
 
         private Coroutine flashRoutine;
         private Coroutine resultRoutine;
+        private AudioClip ownedSuccessClip;
+        private AudioClip ownedMissClip;
 
         private void Awake()
         {
-            if (successClip == null)
-            {
-                successClip = SynthTone.Create("SuccessTone", successToneHz.x, successToneHz.y, toneDuration, toneVolume);
-            }
-
-            if (missClip == null)
-            {
-                missClip = SynthTone.Create("MissTone", missToneHz.x, missToneHz.y, toneDuration, toneVolume);
-            }
-
             SetAlpha(flashImage, 0f);
             resultText.gameObject.SetActive(false);
             HideStatus();
+        }
+
+        private void OnDestroy()
+        {
+            if (ownedSuccessClip != null)
+            {
+                Destroy(ownedSuccessClip);
+                ownedSuccessClip = null;
+            }
+
+            if (ownedMissClip != null)
+            {
+                Destroy(ownedMissClip);
+                ownedMissClip = null;
+            }
         }
 
         public void ShowStatus(string text)
@@ -83,6 +90,12 @@ namespace Mothlight.Catch
                 return;
             }
 
+            if (playSound && successClip == null)
+            {
+                ownedSuccessClip = SynthTone.Create("SuccessTone", successToneHz.x, successToneHz.y, toneDuration, toneVolume);
+                successClip = ownedSuccessClip;
+            }
+
             Play(message, successColor, playSound ? successClip : null);
         }
 
@@ -96,12 +109,18 @@ namespace Mothlight.Catch
                 return;
             }
 
+            if (playSound && missClip == null)
+            {
+                ownedMissClip = SynthTone.Create("MissTone", missToneHz.x, missToneHz.y, toneDuration, toneVolume);
+                missClip = ownedMissClip;
+            }
+
             Play(message, missColor, playSound ? missClip : null);
         }
 
         private void Play(string message, Color color, AudioClip clip)
         {
-            if (clip != null)
+            if (clip != null && audioSource != null)
             {
                 audioSource.PlayOneShot(clip);
             }

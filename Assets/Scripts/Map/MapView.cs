@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Mothlight.Core;
+using Mothlight.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -80,7 +82,9 @@ namespace Mothlight.Map
         private int rangeZoom = -1;
 
         private bool dragging;
+        private int activeDragPointerId = int.MinValue;
         private bool pinching;
+        private bool isUpdatingTiles;
         private Vector2 velocity;
         private float lastPinchDistance;
 
@@ -105,11 +109,38 @@ namespace Mothlight.Map
             zoomTarget = zoom;
             tileZoom = Mathf.Clamp(Mathf.RoundToInt(zoom), 0, MaxTileZoom);
             currentTint = nightTint;
+            if (tileProvider != null)
+            {
+                tileProvider.TextureEvicted += OnTileTextureEvicted;
+            }
         }
 
         private void OnDestroy()
         {
+            if (tileProvider != null)
+            {
+                tileProvider.TextureEvicted -= OnTileTextureEvicted;
+            }
+
             Destroy(fallbackTexture);
+        }
+
+        private void OnTileTextureEvicted(Texture2D evicted)
+        {
+            if (evicted == null)
+            {
+                return;
+            }
+
+            foreach (TileView tile in activeTiles.Values)
+            {
+                if (tile.Image != null && tile.Image.texture == evicted)
+                {
+                    tile.Image.texture = fallbackTexture;
+                    tile.Image.uvRect = new Rect(0f, 0f, 1f, 1f);
+                    tile.Loaded = false;
+                }
+            }
         }
 
         public void SetCenter(GeoCoordinate newCenter)
@@ -154,6 +185,12 @@ namespace Mothlight.Map
 
         public void OnBeginDrag(PointerEventData eventData)
         {
+            if (activeDragPointerId != int.MinValue && activeDragPointerId != eventData.pointerId)
+            {
+                return;
+            }
+
+            activeDragPointerId = eventData.pointerId;
             dragging = true;
             velocity = Vector2.zero;
             Panned?.Invoke();
@@ -161,7 +198,7 @@ namespace Mothlight.Map
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!hasCenter || pinching)
+            if (!hasCenter || pinching || !dragging || eventData.pointerId != activeDragPointerId)
             {
                 return;
             }
@@ -175,7 +212,11 @@ namespace Mothlight.Map
 
         public void OnEndDrag(PointerEventData eventData)
         {
-            dragging = false;
+            if (eventData.pointerId == activeDragPointerId)
+            {
+                dragging = false;
+                activeDragPointerId = int.MinValue;
+            }
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -195,6 +236,13 @@ namespace Mothlight.Map
 
         private void HandleZoomInput()
         {
+            if (GameManager.Instance != null && GameManager.Instance.UI != null && GameManager.Instance.UI.HasOpenWindow)
+            {
+                pinching = false;
+                lastPinchDistance = 0f;
+                return;
+            }
+
             Touchscreen touchscreen = Touchscreen.current;
             if (touchscreen != null)
             {
@@ -223,7 +271,7 @@ namespace Mothlight.Map
                 if (touches >= 2)
                 {
                     float distance = Vector2.Distance(first, second);
-                    if (pinching && lastPinchDistance > 1f)
+                    if (pinching && lastPinchDistance > 1f && distance > 1f)
                     {
                         float change = Mathf.Log(distance / lastPinchDistance, 2f);
                         ApplyUserZoom(change, (first + second) * 0.5f);
@@ -244,9 +292,10 @@ namespace Mothlight.Map
             if (mouse != null)
             {
                 float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
+                Vector2 mousePos = mouse.position.ReadValue();
+                if (Mathf.Abs(scroll) > 0.01f && !PointerOverUi.IsOverUi(mousePos))
                 {
-                    ApplyUserZoom(scroll * MouseWheelStep, mouse.position.ReadValue());
+                    ApplyUserZoom(scroll * MouseWheelStep, mousePos);
                 }
             }
         }
@@ -418,19 +467,37 @@ namespace Mothlight.Map
 
             neededKeys.Clear();
             int count = WebMercator.TileCount(tileZoom);
-            for (int ty = Mathf.Max(0, minY); ty <= Mathf.Min(count - 1, maxY); ty++)
+            int clampedMinY = Mathf.Max(0, minY);
+            int clampedMaxY = Mathf.Min(count - 1, maxY);
+
+            for (int ty = clampedMinY; ty <= clampedMaxY; ty++)
             {
                 for (int tx = minX; tx <= maxX; tx++)
                 {
                     int wrappedX = ((tx % count) + count) % count;
-                    long key = MapTileProvider.MakeKey(tileZoom, wrappedX, ty);
-                    neededKeys.Add(key);
+                    neededKeys.Add(MapTileProvider.MakeKey(tileZoom, wrappedX, ty));
+                }
+            }
 
-                    if (!activeTiles.ContainsKey(key))
+            isUpdatingTiles = true;
+            try
+            {
+                for (int ty = clampedMinY; ty <= clampedMaxY; ty++)
+                {
+                    for (int tx = minX; tx <= maxX; tx++)
                     {
-                        CreateTile(key, tx, wrappedX, ty);
+                        int wrappedX = ((tx % count) + count) % count;
+                        long key = MapTileProvider.MakeKey(tileZoom, wrappedX, ty);
+                        if (!activeTiles.ContainsKey(key))
+                        {
+                            CreateTile(key, tx, wrappedX, ty);
+                        }
                     }
                 }
+            }
+            finally
+            {
+                isUpdatingTiles = false;
             }
 
             ReleaseStaleTilesIfReady();
@@ -482,6 +549,11 @@ namespace Mothlight.Map
 
         private void ReleaseStaleTilesIfReady()
         {
+            if (isUpdatingTiles)
+            {
+                return;
+            }
+
             bool staleExists = false;
             bool allLoaded = true;
             foreach (KeyValuePair<long, TileView> pair in activeTiles)

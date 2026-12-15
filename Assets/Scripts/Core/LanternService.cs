@@ -41,7 +41,7 @@ namespace Mothlight.Core
             get
             {
                 long stamp = saveService.ChargeStamp;
-                if (stamp == 0)
+                if (stamp <= 0 || stamp > DateTime.MaxValue.Ticks)
                 {
                     return Mathf.Min(maxCharge, saveService.StoredCharge);
                 }

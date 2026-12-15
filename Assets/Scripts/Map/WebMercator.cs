@@ -23,15 +23,17 @@ namespace Mothlight.Map
         public static GeoCoordinate FromGlobalPixel(double x, double y, double zoom)
         {
             double size = WorldSize(zoom);
-            double longitude = x / size * 360.0 - 180.0;
+            double rawLon = x / size * 360.0 - 180.0;
+            double longitude = ((rawLon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
             double n = Math.PI - 2 * Math.PI * y / size;
-            double latitude = 180.0 / Math.PI * Math.Atan(Math.Sinh(n));
+            double latitude = Math.Clamp(180.0 / Math.PI * Math.Atan(Math.Sinh(n)), -MaxLatitude, MaxLatitude);
             return new GeoCoordinate(latitude, longitude);
         }
 
         public static double MetersPerPixel(double latitude, double zoom)
         {
-            return EquatorMetersPerPixelAtZoom0 * Math.Cos(latitude * Math.PI / 180.0) / Math.Pow(2, zoom);
+            double clampedLat = Math.Clamp(latitude, -MaxLatitude, MaxLatitude);
+            return EquatorMetersPerPixelAtZoom0 * Math.Cos(clampedLat * Math.PI / 180.0) / Math.Pow(2, zoom);
         }
 
         public static int TileCount(int zoom) => 1 << zoom;

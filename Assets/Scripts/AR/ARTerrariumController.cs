@@ -1,3 +1,4 @@
+﻿using System;
 using System.Collections.Generic;
 using Mothlight.Core;
 using Mothlight.Data;
@@ -22,10 +23,18 @@ namespace Mothlight.AR
         private const int MaxOrbs = 12;
         private const int MaxCloudParticles = 140;
         private const PlaneDetectionMode TargetDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
+        private const TrackableType PlaneRaycastMask = TrackableType.PlaneWithinPolygon;
+        private const string TerrariumRootName = "TerrariumRoot";
+        private const float MaxPlacementDistance = 8f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly Color HorizontalGridColor = new(0.28f, 0.88f, 1.0f, 0.82f);
-        private static readonly Color VerticalGridColor = new(1.0f, 0.76f, 0.20f, 0.84f);
+        private static readonly int GridFocusId = Shader.PropertyToID("_MothlightGridFocus");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int AmbientStrengthId = Shader.PropertyToID("_AmbientStrength");
+        private static readonly int RimStrengthId = Shader.PropertyToID("_RimStrength");
+        private static readonly int ShadeStepsId = Shader.PropertyToID("_ShadeSteps");
+        private static readonly Color HorizontalGridColor = new(0.28f, 0.88f, 1.0f, 0.60f);
+        private static readonly Color VerticalGridColor = new(1.0f, 0.76f, 0.24f, 0.64f);
 
         [Header("UI и ассеты")]
         [SerializeField] private RectTransform hudParent;
@@ -48,11 +57,33 @@ namespace Mothlight.AR
         private ARCameraManager cameraManager;
         private Camera arCamera;
 
+        private struct SurfaceHit
+        {
+            public Pose Pose;
+            public ARPlane Plane;
+            public bool IsVertical;
+            public bool IsFromPlane;
+        }
+
+        private struct PlaneCache
+        {
+            public MeshRenderer Renderer;
+            public ARPlaneMeshVisualizer Visualizer;
+            public BoxCollider Slab;
+            public bool Initialized;
+            public bool LastInactive;
+            public bool LastVertical;
+            public bool LastShowPlanes;
+            public Vector2 LastSize;
+            public Vector2 LastCenter;
+        }
+
         private readonly List<ARRaycastHit> rayHits = new();
         private readonly List<RaycastResult> uiHits = new();
         private readonly List<CreatureData> catalog = new();
         private readonly List<ARTerrariumCreature> spawnedCreatures = new();
         private readonly List<ARTerrariumPhysicsOrb> spawnedOrbs = new();
+        private readonly Dictionary<TrackableId, PlaneCache> planeCaches = new();
 
         private PointerEventData pointerData;
         private MaterialPropertyBlock planeColorBlock;
@@ -64,17 +95,52 @@ namespace Mothlight.AR
         private float nextCloudUpdateTime;
         private int lastFeaturePointCount;
 
+        private Vector3 reticleTargetPos;
+        private Quaternion reticleTargetRot = Quaternion.identity;
+        private bool reticleHasTargetPose;
+        private bool reticleWasVertical;
+        private float nextTelemetryTime;
+        private string lastTelemetryMain;
+        private string lastTelemetrySub;
+        private float nextEnsureModeTime;
+        private float nextFallbackFloorTime;
+
         private GameObject reticleObject;
         private SpriteRenderer reticleRenderer;
         private bool hasReticleHit;
-        private Pose lastReticlePose;
-        private ARPlane lastReticlePlane;
+        private SurfaceHit lastReticleHit;
+        private bool anchorOpInFlight;
+        private int sceneGeneration;
+        private PhysicsMaterial sharedOrbPhysicsMaterial;
+        private Material sharedOrbMaterial;
+        private bool hasAnyActivePlane;
+
+        private bool isSurfaceLocked;
+        private ARAnchor lockedAnchor;
+        private ARPlane lockedPlane;
+        private bool lockedIsVertical;
+        private Transform terrariumRoot;
+        private bool orbsPaused;
+        private float nextReacquireTime;
+        private GameObject lockedSurfaceVisual;
+        private Mesh lockedSurfaceMesh;
+        private MeshRenderer lockedSurfaceRenderer;
+        private MeshCollider lockedSurfaceCollider;
+
+        private GameObject fallbackFloorObject;
+        private BoxCollider fallbackFloorCollider;
 
         private TMP_Text telemetryMainText;
         private TMP_Text telemetrySubText;
         private TMP_Text speciesText;
         private TMP_Text gridButtonText;
+        private Button primaryActionButton;
+        private TMP_Text primaryActionText;
+        private Button dropOrbButton;
         private Button removeButton;
+        private Button surfaceToggleButton;
+        private TMP_Text surfaceToggleText;
+        private Button clearButton;
         private GameObject hudRoot;
 
         private int selectedSpeciesIndex;
@@ -122,6 +188,7 @@ namespace Mothlight.AR
 
         private void OnDisable()
         {
+            Shader.SetGlobalVector(GridFocusId, Vector4.zero);
             if (planeManager != null)
             {
                 planeManager.trackablesChanged.RemoveListener(OnPlanesChanged);
@@ -132,6 +199,7 @@ namespace Mothlight.AR
 
         private void OnDestroy()
         {
+            Shader.SetGlobalVector(GridFocusId, Vector4.zero);
             if (pointCloudObject != null)
             {
                 Destroy(pointCloudObject);
@@ -146,17 +214,103 @@ namespace Mothlight.AR
             {
                 Destroy(hudRoot);
             }
+
+            if (fallbackFloorObject != null)
+            {
+                Destroy(fallbackFloorObject);
+            }
+
+            if (sharedOrbPhysicsMaterial != null)
+            {
+                Destroy(sharedOrbPhysicsMaterial);
+                sharedOrbPhysicsMaterial = null;
+            }
+
+            if (sharedOrbMaterial != null)
+            {
+                Destroy(sharedOrbMaterial);
+                sharedOrbMaterial = null;
+            }
+
+            if (lockedSurfaceVisual != null)
+            {
+                Destroy(lockedSurfaceVisual);
+                lockedSurfaceVisual = null;
+            }
+
+            if (lockedSurfaceMesh != null)
+            {
+                Destroy(lockedSurfaceMesh);
+                lockedSurfaceMesh = null;
+            }
+
+            if (terrariumRoot != null)
+            {
+                Destroy(terrariumRoot.gameObject);
+                terrariumRoot = null;
+            }
+
+            if (lockedAnchor != null)
+            {
+                SafeRemoveAnchor(lockedAnchor);
+                lockedAnchor = null;
+            }
         }
 
         private void Update()
         {
-            EnsurePlaneDetectionMode();
+            if (Time.unscaledTime >= nextEnsureModeTime)
+            {
+                nextEnsureModeTime = Time.unscaledTime + 1.0f;
+                EnsurePlaneDetectionMode();
+            }
+
+            if (isSurfaceLocked)
+            {
+                if (lockedAnchor == null && Time.unscaledTime >= nextReacquireTime)
+                {
+                    nextReacquireTime = Time.unscaledTime + 0.5f;
+                    TryReacquireAnchor();
+                }
+
+            }
+
+            PruneCreatures();
             PruneOrbs();
-            UpdatePointCloudVisual();
+            if (!isSurfaceLocked)
+            {
+                UpdatePointCloudVisual();
+            }
+
             UpdateReticle();
             HandleInput();
-            UpdateTelemetry();
+            if (Time.unscaledTime >= nextTelemetryTime)
+            {
+                nextTelemetryTime = Time.unscaledTime + 0.25f;
+                UpdateTelemetry();
+            }
+
             UpdateButtonsState();
+        }
+
+        private void LateUpdate()
+        {
+            if (!isSurfaceLocked || terrariumRoot == null)
+            {
+                return;
+            }
+
+            bool healthy = IsTrackingHealthy()
+                && lockedAnchor != null
+                && lockedAnchor.trackingState == TrackingState.Tracking;
+
+            if (healthy)
+            {
+                Transform anchorTf = lockedAnchor.transform;
+                terrariumRoot.SetPositionAndRotation(anchorTf.position, anchorTf.rotation);
+            }
+
+            SetOrbsPaused(!healthy);
         }
 
         private void ResolveARComponents()
@@ -234,7 +388,14 @@ namespace Mothlight.AR
             PlaneScanUI scanUi = FindAnyObjectByType<PlaneScanUI>(FindObjectsInactive.Include);
             if (scanUi != null)
             {
+                scanUi.HideFallbackButton();
                 scanUi.gameObject.SetActive(false);
+            }
+
+            GameObject fallbackObj = GameObject.Find("FallbackSpawnButton");
+            if (fallbackObj != null)
+            {
+                fallbackObj.SetActive(false);
             }
 
             ARSummonRift rift = FindAnyObjectByType<ARSummonRift>(FindObjectsInactive.Include);
@@ -276,10 +437,24 @@ namespace Mothlight.AR
                     ConfigurePlane(plane);
                 }
             }
+
+            if (!isSurfaceLocked)
+            {
+                UpdateFallbackFloorCollider();
+            }
         }
 
         private void OnPlanesChanged(ARTrackablesChangedEventArgs<ARPlane> args)
         {
+            for (int i = 0; i < args.removed.Count; i++)
+            {
+                ARPlane removed = args.removed[i].Value;
+                if (removed != null)
+                {
+                    planeCaches.Remove(removed.trackableId);
+                }
+            }
+
             for (int i = 0; i < args.added.Count; i++)
             {
                 if (args.added[i] != null)
@@ -295,106 +470,140 @@ namespace Mothlight.AR
                     ConfigurePlane(args.updated[i]);
                 }
             }
+
+            if (!isSurfaceLocked && Time.unscaledTime >= nextFallbackFloorTime)
+            {
+                nextFallbackFloorTime = Time.unscaledTime + 0.25f;
+                UpdateFallbackFloorCollider();
+            }
+        }
+
+        private static bool IsPlaneVertical(ARPlane plane)
+        {
+            return plane != null && (plane.alignment == PlaneAlignment.Vertical || Mathf.Abs(plane.normal.y) < 0.55f);
         }
 
         private void ConfigurePlane(ARPlane plane)
         {
-            bool inactive = plane.subsumedBy != null || plane.trackingState == TrackingState.None;
+            bool inactive = isSurfaceLocked || plane.subsumedBy != null || plane.trackingState != TrackingState.Tracking;
+            TrackableId id = plane.trackableId;
 
-            MeshCollider meshCollider = plane.GetComponent<MeshCollider>();
-            MeshRenderer meshRenderer = plane.GetComponent<MeshRenderer>();
-            LineRenderer lineRenderer = plane.GetComponent<LineRenderer>();
-
-            if (inactive)
+            if (!planeCaches.TryGetValue(id, out PlaneCache cache))
             {
-                if (meshRenderer != null)
+                Transform slabTf = plane.transform.Find(SlabChildName);
+                BoxCollider slabBox = slabTf != null ? slabTf.GetComponent<BoxCollider>() : null;
+                cache = new PlaneCache
                 {
-                    meshRenderer.forceRenderingOff = true;
-                    meshRenderer.enabled = false;
-                }
+                    Renderer = plane.GetComponent<MeshRenderer>(),
+                    Visualizer = plane.GetComponent<ARPlaneMeshVisualizer>(),
+                    Slab = slabBox,
+                    Initialized = false
+                };
 
+                LineRenderer lineRenderer = plane.GetComponent<LineRenderer>();
                 if (lineRenderer != null)
                 {
                     lineRenderer.forceRenderingOff = true;
                     lineRenderer.enabled = false;
                 }
+            }
 
-                if (meshCollider != null)
+            if (inactive)
+            {
+                if (!cache.Initialized || !cache.LastInactive)
                 {
-                    meshCollider.enabled = false;
-                }
+                    if (isSurfaceLocked && cache.Visualizer != null)
+                    {
+                        cache.Visualizer.enabled = false;
+                    }
 
-                Transform oldSlab = plane.transform.Find(SlabChildName);
-                if (oldSlab != null && oldSlab.TryGetComponent(out BoxCollider oldBox))
-                {
-                    oldBox.enabled = false;
+                    if (cache.Renderer != null)
+                    {
+                        cache.Renderer.forceRenderingOff = true;
+                        cache.Renderer.enabled = false;
+                    }
+
+                    if (cache.Slab != null)
+                    {
+                        cache.Slab.enabled = false;
+                    }
+
+                    cache.Initialized = true;
+                    cache.LastInactive = true;
+                    planeCaches[id] = cache;
                 }
 
                 return;
             }
 
-            bool vertical = plane.alignment == PlaneAlignment.Vertical;
-            Color tint = vertical ? VerticalGridColor : HorizontalGridColor;
+            bool vertical = IsPlaneVertical(plane);
+            Vector2 size = plane.size;
+            Vector2 center = plane.centerInPlaneSpace;
 
-            ARPlaneMeshVisualizer meshViz = plane.GetComponent<ARPlaneMeshVisualizer>();
-            if (meshViz != null && !meshViz.enabled)
-            {
-                meshViz.enabled = true;
-            }
+            bool stateChanged = !cache.Initialized
+                || cache.LastInactive
+                || cache.LastVertical != vertical
+                || cache.LastShowPlanes != showPlanes;
 
-            if (meshCollider != null)
-            {
-                meshCollider.enabled = true;
-            }
+            bool geomChanged = !cache.Initialized
+                || cache.LastInactive
+                || Mathf.Abs(size.x - cache.LastSize.x) > 0.03f
+                || Mathf.Abs(size.y - cache.LastSize.y) > 0.03f
+                || Mathf.Abs(center.x - cache.LastCenter.x) > 0.03f
+                || Mathf.Abs(center.y - cache.LastCenter.y) > 0.03f;
 
-            if (meshRenderer != null)
+            if (stateChanged)
             {
-                meshRenderer.enabled = true;
-                meshRenderer.forceRenderingOff = !showPlanes;
-                if (planeGridMaterial != null && meshRenderer.sharedMaterial != planeGridMaterial)
+                if (cache.Visualizer != null && !cache.Visualizer.enabled)
                 {
-                    meshRenderer.sharedMaterial = planeGridMaterial;
+                    cache.Visualizer.enabled = true;
                 }
 
-                meshRenderer.GetPropertyBlock(planeColorBlock);
-                planeColorBlock.SetColor(BaseColorId, tint);
-                meshRenderer.SetPropertyBlock(planeColorBlock);
-            }
-
-            if (lineRenderer != null)
-            {
-                lineRenderer.enabled = true;
-                lineRenderer.forceRenderingOff = !showPlanes;
-                if (lineMaterial != null && lineRenderer.sharedMaterial != lineMaterial)
+                if (cache.Renderer != null)
                 {
-                    lineRenderer.sharedMaterial = lineMaterial;
-                }
+                    cache.Renderer.enabled = true;
+                    cache.Renderer.forceRenderingOff = !showPlanes;
+                    if (planeGridMaterial != null && cache.Renderer.sharedMaterial != planeGridMaterial)
+                    {
+                        cache.Renderer.sharedMaterial = planeGridMaterial;
+                    }
 
-                lineRenderer.widthMultiplier = 0.014f;
-                Color edgeColor = new(tint.r, tint.g, tint.b, 0.95f);
-                lineRenderer.startColor = edgeColor;
-                lineRenderer.endColor = edgeColor;
+                    Color tint = vertical ? VerticalGridColor : HorizontalGridColor;
+                    cache.Renderer.GetPropertyBlock(planeColorBlock);
+                    planeColorBlock.SetColor(BaseColorId, tint);
+                    cache.Renderer.SetPropertyBlock(planeColorBlock);
+                }
             }
 
-            UpdatePlanePhysicsSlab(plane);
+            if (geomChanged)
+            {
+                cache.Slab = UpdatePlanePhysicsSlab(plane, cache.Slab);
+                cache.LastSize = size;
+                cache.LastCenter = center;
+            }
+
+            cache.Initialized = true;
+            cache.LastInactive = false;
+            cache.LastVertical = vertical;
+            cache.LastShowPlanes = showPlanes;
+            planeCaches[id] = cache;
         }
 
-        private static void UpdatePlanePhysicsSlab(ARPlane plane)
+        private static BoxCollider UpdatePlanePhysicsSlab(ARPlane plane, BoxCollider cachedBox)
         {
-            Transform slab = plane.transform.Find(SlabChildName);
-            BoxCollider box;
-            if (slab == null)
+            BoxCollider box = cachedBox;
+            if (box == null)
             {
-                var go = new GameObject(SlabChildName);
-                go.transform.SetParent(plane.transform, false);
-                box = go.AddComponent<BoxCollider>();
-            }
-            else
-            {
-                box = slab.GetComponent<BoxCollider>();
-                if (box == null)
+                Transform slab = plane.transform.Find(SlabChildName);
+                if (slab == null)
                 {
-                    box = slab.gameObject.AddComponent<BoxCollider>();
+                    var go = new GameObject(SlabChildName);
+                    go.transform.SetParent(plane.transform, false);
+                    box = go.AddComponent<BoxCollider>();
+                }
+                else
+                {
+                    box = slab.GetComponent<BoxCollider>() ?? slab.gameObject.AddComponent<BoxCollider>();
                 }
             }
 
@@ -403,6 +612,52 @@ namespace Mothlight.AR
             Vector2 center = plane.centerInPlaneSpace;
             box.center = new Vector3(center.x, -0.04f, center.y);
             box.size = new Vector3(Mathf.Max(0.15f, size.x), 0.08f, Mathf.Max(0.15f, size.y));
+            return box;
+        }
+
+        private void UpdateFallbackFloorCollider()
+        {
+            if (planeManager == null)
+            {
+                return;
+            }
+
+            ARPlane lowestPlane = null;
+            float minY = float.MaxValue;
+            foreach (ARPlane plane in planeManager.trackables)
+            {
+                if (plane == null || plane.subsumedBy != null || plane.trackingState == TrackingState.None || IsPlaneVertical(plane))
+                {
+                    continue;
+                }
+
+                float y = plane.center.y;
+                if (y < minY)
+                {
+                    minY = y;
+                    lowestPlane = plane;
+                }
+            }
+
+            if (lowestPlane == null)
+            {
+                if (fallbackFloorCollider != null)
+                {
+                    fallbackFloorCollider.enabled = false;
+                }
+
+                return;
+            }
+
+            if (fallbackFloorObject == null)
+            {
+                fallbackFloorObject = new GameObject("TerrariumFallbackFloor");
+                fallbackFloorCollider = fallbackFloorObject.AddComponent<BoxCollider>();
+                fallbackFloorCollider.size = new Vector3(20f, 0.10f, 20f);
+            }
+
+            fallbackFloorObject.transform.position = new Vector3(lowestPlane.center.x, minY - 0.06f, lowestPlane.center.z);
+            fallbackFloorCollider.enabled = true;
         }
 
         private void BuildPointCloudVisual()
@@ -416,8 +671,8 @@ namespace Mothlight.AR
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = MaxCloudParticles;
             main.startLifetime = 10f;
-            main.startSize = 0.022f;
-            main.startColor = new Color(0.70f, 0.92f, 1f, 0.85f);
+            main.startSize = 0.016f;
+            main.startColor = new Color(0.70f, 0.92f, 1f, 0.72f);
 
             ParticleSystem.EmissionModule emission = pointCloudParticles.emission;
             emission.enabled = false;
@@ -438,9 +693,23 @@ namespace Mothlight.AR
                 return;
             }
 
+            bool anyPlane = false;
+            if (planeManager != null)
+            {
+                foreach (ARPlane plane in planeManager.trackables)
+                {
+                    if (plane != null && plane.subsumedBy == null && plane.trackingState != TrackingState.None)
+                    {
+                        anyPlane = true;
+                        break;
+                    }
+                }
+            }
+
+            hasAnyActivePlane = anyPlane;
             if (pointCloudRenderer != null)
             {
-                pointCloudRenderer.forceRenderingOff = !showPlanes;
+                pointCloudRenderer.forceRenderingOff = !showPlanes || hasAnyActivePlane;
             }
 
             if (Time.unscaledTime < nextCloudUpdateTime)
@@ -463,8 +732,8 @@ namespace Mothlight.AR
                 for (int i = 0; i < positions.Length && written < MaxCloudParticles; i++)
                 {
                     cloudBuffer[written].position = cloudTf.TransformPoint(positions[i]);
-                    cloudBuffer[written].startColor = new Color(0.65f, 0.90f, 1f, 0.85f);
-                    cloudBuffer[written].startSize = 0.024f;
+                    cloudBuffer[written].startColor = new Color(0.65f, 0.90f, 1f, 0.75f);
+                    cloudBuffer[written].startSize = 0.016f;
                     cloudBuffer[written].remainingLifetime = 1f;
                     cloudBuffer[written].startLifetime = 1f;
                     written++;
@@ -478,46 +747,274 @@ namespace Mothlight.AR
         private void BuildReticle()
         {
             reticleObject = new GameObject("TerrariumReticle");
-            reticleObject.transform.localScale = Vector3.one * 0.24f;
+            reticleObject.transform.localScale = Vector3.one * 0.20f;
             reticleRenderer = reticleObject.AddComponent<SpriteRenderer>();
             reticleRenderer.sprite = reticleSprite;
             reticleRenderer.color = new Color(0.76f, 0.86f, 1f, 0.92f);
             reticleObject.SetActive(false);
         }
 
-        private bool TryRaycastSurface(Vector2 screenPos, out Pose pose, out ARPlane plane)
+        private static bool IsTrackingHealthy()
         {
-            pose = default;
-            plane = null;
+            return ARSession.state == ARSessionState.SessionTracking
+                && ARSession.notTrackingReason == NotTrackingReason.None;
+        }
 
-            if (raycastManager == null || !raycastManager.enabled || planeManager == null)
+        private static ARPlane ResolvePlaneRoot(ARPlane plane)
+        {
+            int guard = 0;
+            while (plane != null && plane.subsumedBy != null && guard++ < 16)
+            {
+                plane = plane.subsumedBy;
+            }
+
+            return plane;
+        }
+
+        private static bool IsPointOverPlane(ARPlane plane, Vector3 worldPoint, float margin)
+        {
+            if (plane == null)
+            {
+                return false;
+            }
+
+            Vector3 local = plane.transform.InverseTransformPoint(worldPoint);
+            Vector2 center = plane.centerInPlaneSpace;
+            Vector2 half = plane.size * 0.5f;
+            return Mathf.Abs(local.x - center.x) <= half.x + margin
+                && Mathf.Abs(local.z - center.y) <= half.y + margin;
+        }
+
+        private Quaternion BuildSurfaceRotation(ARPlane plane, bool isVertical, Vector3 point)
+        {
+            Vector3 normal = plane != null ? plane.normal : Vector3.up;
+            if (normal.sqrMagnitude < 0.001f)
+            {
+                normal = Vector3.up;
+            }
+            else
+            {
+                normal.Normalize();
+            }
+
+            Vector3 camPos = arCamera != null ? arCamera.transform.position : point + Vector3.up;
+            if (Vector3.Dot(normal, camPos - point) < 0f)
+            {
+                normal = -normal;
+            }
+
+            if (!isVertical)
+            {
+                Vector3 flatForward = arCamera != null
+                    ? new Vector3(arCamera.transform.forward.x, 0f, arCamera.transform.forward.z)
+                    : Vector3.forward;
+                if (flatForward.sqrMagnitude < 0.001f)
+                {
+                    flatForward = Vector3.forward;
+                }
+
+                flatForward.Normalize();
+                Vector3 up = normal.y > 0.2f ? normal : Vector3.up;
+                return Quaternion.LookRotation(flatForward, up);
+            }
+
+            Vector3 wallNormal = new(normal.x, 0f, normal.z);
+            if (wallNormal.sqrMagnitude < 0.001f)
+            {
+                wallNormal = camPos - point;
+                wallNormal.y = 0f;
+            }
+
+            if (wallNormal.sqrMagnitude < 0.001f)
+            {
+                wallNormal = Vector3.forward;
+            }
+
+            wallNormal.Normalize();
+            return Quaternion.FromToRotation(Vector3.up, wallNormal);
+        }
+
+        private bool TryRaycastSurface(Vector2 screenPos, out SurfaceHit hit)
+        {
+            hit = default;
+            if (raycastManager == null || !raycastManager.enabled || planeManager == null || !IsTrackingHealthy())
             {
                 return false;
             }
 
             rayHits.Clear();
-            bool hitAny = raycastManager.Raycast(screenPos, rayHits, TrackableType.PlaneWithinPolygon) && rayHits.Count > 0;
-            if (!hitAny)
+            if (!raycastManager.Raycast(screenPos, rayHits, PlaneRaycastMask) || rayHits.Count == 0)
             {
-                rayHits.Clear();
-                hitAny = raycastManager.Raycast(screenPos, rayHits, TrackableType.PlaneWithinBounds) && rayHits.Count > 0;
+                return false;
             }
 
-            if (!hitAny)
+            Vector3 camPos = arCamera != null ? arCamera.transform.position : Vector3.zero;
+            bool hasCamera = arCamera != null;
+            ARPlane bestPlane = null;
+            float bestDist = float.MaxValue;
+            Vector3 bestPoint = default;
+
+            for (int i = 0; i < rayHits.Count; i++)
+            {
+                ARRaycastHit rayHit = rayHits[i];
+                if ((rayHit.hitType & TrackableType.PlaneWithinPolygon) == 0)
+                {
+                    continue;
+                }
+
+                ARPlane plane = planeManager.GetPlane(rayHit.trackableId);
+                plane = ResolvePlaneRoot(plane);
+                if (plane == null || plane.trackingState != TrackingState.Tracking)
+                {
+                    continue;
+                }
+
+                Vector3 point = rayHit.pose.position;
+                float dist = hasCamera ? Vector3.Distance(camPos, point) : 0f;
+                if (hasCamera && (dist < 0.22f || dist > MaxPlacementDistance))
+                {
+                    continue;
+                }
+
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    bestPlane = plane;
+                    bestPoint = point;
+                }
+            }
+
+            if (bestPlane == null)
+            {
+                return false;
+            }
+
+            bool isVertical = IsPlaneVertical(bestPlane);
+            Quaternion rot = BuildSurfaceRotation(bestPlane, isVertical, bestPoint);
+            hit = new SurfaceHit
+            {
+                Pose = new Pose(bestPoint, rot),
+                Plane = bestPlane,
+                IsVertical = isVertical,
+                IsFromPlane = true
+            };
+            return true;
+        }
+
+        private ARPlane ResolveLockedPlaneRoot()
+        {
+            ARPlane root = ResolvePlaneRoot(lockedPlane);
+            if (root != null)
+            {
+                lockedPlane = root;
+                return root;
+            }
+
+            if (planeManager == null || terrariumRoot == null)
+            {
+                return null;
+            }
+
+            Vector3 rootPos = terrariumRoot.position;
+            Vector3 rootUp = terrariumRoot.up;
+            ARPlane best = null;
+            float bestScore = float.MaxValue;
+            foreach (ARPlane plane in planeManager.trackables)
+            {
+                if (plane == null || plane.subsumedBy != null || plane.trackingState != TrackingState.Tracking)
+                {
+                    continue;
+                }
+
+                if (IsPlaneVertical(plane) != lockedIsVertical)
+                {
+                    continue;
+                }
+
+                Vector3 n = plane.normal;
+                if (Vector3.Dot(n, rootUp) < 0f)
+                {
+                    n = -n;
+                }
+
+                if (Vector3.Dot(n, rootUp) < 0.85f)
+                {
+                    continue;
+                }
+
+                if (!IsPointOverPlane(plane, rootPos, 0.45f))
+                {
+                    continue;
+                }
+
+                float planeDist = Mathf.Abs(Vector3.Dot(rootPos - plane.center, n));
+                if (planeDist > 0.45f || planeDist >= bestScore)
+                {
+                    continue;
+                }
+
+                bestScore = planeDist;
+                best = plane;
+            }
+
+            if (best != null)
+            {
+                lockedPlane = best;
+            }
+
+            return best;
+        }
+
+        private bool TryRaycastLockedSurface(Vector2 screenPos, out SurfaceHit hit)
+        {
+            hit = default;
+            if (!isSurfaceLocked || raycastManager == null || !raycastManager.enabled || planeManager == null || !IsTrackingHealthy())
+            {
+                return false;
+            }
+
+            ARPlane lockedRoot = ResolveLockedPlaneRoot();
+            if (lockedRoot == null || lockedRoot.trackingState != TrackingState.Tracking)
+            {
+                return false;
+            }
+
+            rayHits.Clear();
+            if (!raycastManager.Raycast(screenPos, rayHits, PlaneRaycastMask) || rayHits.Count == 0)
             {
                 return false;
             }
 
             for (int i = 0; i < rayHits.Count; i++)
             {
-                ARPlane candidate = planeManager.GetPlane(rayHits[i].trackableId);
-                if (candidate == null || candidate.subsumedBy != null || candidate.trackingState == TrackingState.None)
+                ARRaycastHit rayHit = rayHits[i];
+                if ((rayHit.hitType & TrackableType.PlaneWithinPolygon) == 0)
                 {
                     continue;
                 }
 
-                pose = rayHits[i].pose;
-                plane = candidate;
+                ARPlane candidate = planeManager.GetPlane(rayHit.trackableId);
+                ARPlane candidateRoot = ResolvePlaneRoot(candidate);
+                if (candidateRoot == null || candidateRoot != lockedRoot || candidateRoot.trackingState != TrackingState.Tracking)
+                {
+                    continue;
+                }
+
+                if (IsPlaneVertical(candidateRoot) != lockedIsVertical)
+                {
+                    continue;
+                }
+
+                Quaternion rot = terrariumRoot != null
+                    ? terrariumRoot.rotation
+                    : BuildSurfaceRotation(candidateRoot, lockedIsVertical, rayHit.pose.position);
+                hit = new SurfaceHit
+                {
+                    Pose = new Pose(rayHit.pose.position, rot),
+                    Plane = candidateRoot,
+                    IsVertical = lockedIsVertical,
+                    IsFromPlane = true
+                };
                 return true;
             }
 
@@ -527,38 +1024,83 @@ namespace Mothlight.AR
         private void UpdateReticle()
         {
             Vector2 center = new(Screen.width * 0.5f, Screen.height * 0.5f);
-            if (TryRaycastSurface(center, out Pose hitPose, out ARPlane hitPlane))
+            SurfaceHit hit;
+            bool hasHit = isSurfaceLocked
+                ? TryRaycastLockedSurface(center, out hit)
+                : TryRaycastSurface(center, out hit);
+
+            hasReticleHit = hasHit;
+            lastReticleHit = hit;
+
+            if (!hasHit)
             {
-                hasReticleHit = true;
-                lastReticlePose = hitPose;
-                lastReticlePlane = hitPlane;
-
-                if (reticleObject != null)
-                {
-                    if (!reticleObject.activeSelf)
-                    {
-                        reticleObject.SetActive(true);
-                    }
-
-                    reticleObject.transform.SetPositionAndRotation(
-                        lastReticlePose.position + lastReticlePose.up * 0.008f,
-                        lastReticlePose.rotation * Quaternion.Euler(90f, 0f, 0f));
-
-                    bool vertical = lastReticlePlane.alignment == PlaneAlignment.Vertical;
-                    reticleRenderer.color = vertical
-                        ? new Color(1f, 0.82f, 0.36f, 0.92f)
-                        : new Color(0.68f, 0.88f, 1f, 0.92f);
-                }
-            }
-            else
-            {
-                hasReticleHit = false;
-                lastReticlePlane = null;
+                reticleHasTargetPose = false;
+                Shader.SetGlobalVector(GridFocusId, Vector4.zero);
                 if (reticleObject != null && reticleObject.activeSelf)
                 {
                     reticleObject.SetActive(false);
                 }
+
+                return;
             }
+
+            Shader.SetGlobalVector(GridFocusId, new Vector4(hit.Pose.position.x, hit.Pose.position.y, hit.Pose.position.z, 1f));
+
+            bool nearCreature = false;
+            if (isSurfaceLocked)
+            {
+                for (int i = 0; i < spawnedCreatures.Count; i++)
+                {
+                    ARTerrariumCreature creature = spawnedCreatures[i];
+                    if (creature != null && Vector3.Distance(creature.transform.position, hit.Pose.position) < 0.24f)
+                    {
+                        nearCreature = true;
+                        break;
+                    }
+                }
+            }
+
+            if (reticleObject == null)
+            {
+                return;
+            }
+
+            if (nearCreature)
+            {
+                if (reticleObject.activeSelf)
+                {
+                    reticleObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            Vector3 desiredPos = hit.Pose.position + hit.Pose.up * 0.01f;
+            Quaternion desiredRot = hit.Pose.rotation * Quaternion.Euler(90f, 0f, 0f);
+            bool orientationChanged = hit.IsVertical != reticleWasVertical;
+            reticleWasVertical = hit.IsVertical;
+            bool wasInactive = !reticleObject.activeSelf;
+            if (wasInactive)
+            {
+                reticleObject.SetActive(true);
+            }
+
+            if (wasInactive || !reticleHasTargetPose || orientationChanged)
+            {
+                reticleObject.transform.SetPositionAndRotation(desiredPos, desiredRot);
+                reticleHasTargetPose = true;
+            }
+            else
+            {
+                float k = 1f - Mathf.Exp(-22f * Time.unscaledDeltaTime);
+                reticleObject.transform.SetPositionAndRotation(
+                    Vector3.Lerp(reticleObject.transform.position, desiredPos, k),
+                    Quaternion.Slerp(reticleObject.transform.rotation, desiredRot, k));
+            }
+
+            reticleRenderer.color = hit.IsVertical
+                ? new Color(1f, 0.84f, 0.35f, 0.94f)
+                : new Color(0.55f, 0.95f, 1f, 0.94f);
         }
 
         private void HandleInput()
@@ -595,7 +1137,10 @@ namespace Mothlight.AR
                     }
 
                     float deltaAng = Mathf.DeltaAngle(prevPinchAngle, angle);
-                    selectedCreature.ApplyYawDelta(-deltaAng * 1.25f);
+                    if (Mathf.Abs(deltaAng) > 1.2f)
+                    {
+                        selectedCreature.ApplyYawDelta(-deltaAng * 1.25f);
+                    }
                 }
 
                 prevPinchDist = dist;
@@ -623,6 +1168,21 @@ namespace Mothlight.AR
 
         private void HandleSingleTap(Vector2 screenPos)
         {
+            if (!isSurfaceLocked)
+            {
+                if (anchorOpInFlight)
+                {
+                    return;
+                }
+
+                if (TryRaycastSurface(screenPos, out SurfaceHit scanHit))
+                {
+                    LockSurfaceAsync(scanHit);
+                }
+
+                return;
+            }
+
             if (arCamera != null)
             {
                 Ray ray = arCamera.ScreenPointToRay(screenPos);
@@ -652,44 +1212,453 @@ namespace Mothlight.AR
                 }
             }
 
-            if (!TryRaycastSurface(screenPos, out Pose hitPose, out ARPlane hitPlane))
+            if (!TryRaycastLockedSurface(screenPos, out SurfaceHit hit))
             {
                 return;
             }
 
             if (selectedCreature != null)
             {
-                MoveCreatureToPlane(selectedCreature, hitPlane, hitPose);
+                MoveCreatureOnLockedSurface(selectedCreature, hit);
             }
             else
             {
-                PlaceCreatureOnPlane(hitPlane, hitPose);
+                PlaceCreatureOnLockedSurface(hit);
             }
         }
 
-        private void PlaceCurrentSpeciesAtReticle()
+        private void OnPrimaryActionClicked()
         {
-            if (!hasReticleHit || lastReticlePlane == null)
+            if (!hasReticleHit)
             {
-                ShowToast("Наведи прицел на сетку пола или стены");
+                ShowToast(isSurfaceLocked
+                    ? "Наведи прицел на сетку"
+                    : "Наведи прицел на пол или стену");
                 return;
             }
 
-            PlaceCreatureOnPlane(lastReticlePlane, lastReticlePose);
+            if (!isSurfaceLocked)
+            {
+                LockSurfaceAsync(lastReticleHit);
+            }
+            else
+            {
+                PlaceCreatureOnLockedSurface(lastReticleHit);
+            }
         }
 
-        private void PlaceCreatureOnPlane(ARPlane plane, Pose pose)
+        private void OnSurfaceToggleClicked()
         {
-            if (anchorManager == null || plane == null)
+            if (isSurfaceLocked)
             {
-                ShowToast("Анкор пока недоступен");
+                UnlockSurface(showToast: true);
+            }
+            else
+            {
+                ResetARTracking();
+            }
+        }
+
+        private bool IsAnchorManagerReady()
+        {
+            return anchorManager != null && anchorManager.enabled && anchorManager.subsystem != null && anchorManager.subsystem.running;
+        }
+
+        private void SafeRemoveAnchor(ARAnchor anchor)
+        {
+            if (anchor == null || anchorManager == null || !anchorManager.enabled || anchorManager.subsystem == null)
+            {
                 return;
             }
 
-            ARAnchor anchor = anchorManager.AttachAnchor(plane, pose);
-            if (anchor == null)
+            try
             {
-                ShowToast("Не удалось закрепить анкор");
+                anchorManager.TryRemoveAnchor(anchor);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[ARTerrariumController] TryRemoveAnchor: {e.Message}");
+            }
+        }
+
+        private async void LockSurfaceAsync(SurfaceHit hit)
+        {
+            if (anchorOpInFlight || isSurfaceLocked)
+            {
+                return;
+            }
+
+            if (!IsAnchorManagerReady())
+            {
+                ShowToast("AR-трекинг ещё запускается");
+                return;
+            }
+
+            ARPlane plane = ResolvePlaneRoot(hit.Plane);
+            if (plane == null || plane.trackingState != TrackingState.Tracking)
+            {
+                ShowToast("Поверхность потеряна - наведи заново");
+                return;
+            }
+
+            int gen = sceneGeneration;
+            anchorOpInFlight = true;
+            try
+            {
+                ARAnchor anchor = anchorManager.AttachAnchor(plane, hit.Pose);
+                if (anchor == null)
+                {
+                    var result = await anchorManager.TryAddAnchorAsync(hit.Pose);
+                    if (this == null || !isActiveAndEnabled || gen != sceneGeneration)
+                    {
+                        if (result.status.IsSuccess() && result.value != null)
+                        {
+                            SafeRemoveAnchor(result.value);
+                        }
+
+                        return;
+                    }
+
+                    if (result.status.IsSuccess())
+                    {
+                        anchor = result.value;
+                    }
+                }
+
+                if (anchor == null)
+                {
+                    ShowToast("Не удалось зафиксировать поверхность");
+                    return;
+                }
+
+                lockedAnchor = anchor;
+                lockedPlane = plane;
+                lockedIsVertical = IsPlaneVertical(plane);
+                isSurfaceLocked = true;
+                orbsPaused = false;
+                EnsureTerrariumRoot();
+                terrariumRoot.SetPositionAndRotation(anchor.transform.position, anchor.transform.rotation);
+
+                if (planeManager != null)
+                {
+                    planeManager.requestedDetectionMode = TargetDetectionMode;
+                    ConfigureExistingPlanes();
+                }
+
+                if (fallbackFloorCollider != null)
+                {
+                    fallbackFloorCollider.enabled = false;
+                }
+
+                if (pointCloudParticles != null && cloudBuffer != null)
+                {
+                    pointCloudParticles.SetParticles(cloudBuffer, 0);
+                }
+
+                if (pointCloudRenderer != null)
+                {
+                    pointCloudRenderer.forceRenderingOff = true;
+                }
+
+                reticleHasTargetPose = false;
+                hasReticleHit = false;
+                BuildLockedSurfaceVisual();
+                GameManager.Instance?.Audio?.PlayLanternLure();
+                GameManager.Instance?.Settings?.Vibrate(HapticPattern.Success);
+                ShowToast(lockedIsVertical ? "Стена зафиксирована - ставь духов!" : "Пол зафиксирован - ставь духов!");
+                ForceTelemetryRefresh();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[ARTerrariumController] Ошибка фиксации поверхности: {e.Message}");
+                if (this != null && isActiveAndEnabled)
+                {
+                    ShowToast("Не удалось зафиксировать поверхность");
+                }
+            }
+            finally
+            {
+                anchorOpInFlight = false;
+            }
+        }
+
+        private void UnlockSurface(bool showToast = true)
+        {
+            ClearAll(quiet: true);
+
+            if (lockedSurfaceVisual != null)
+            {
+                Destroy(lockedSurfaceVisual);
+                lockedSurfaceVisual = null;
+                lockedSurfaceRenderer = null;
+                lockedSurfaceCollider = null;
+            }
+
+            if (lockedSurfaceMesh != null)
+            {
+                Destroy(lockedSurfaceMesh);
+                lockedSurfaceMesh = null;
+            }
+
+            if (terrariumRoot != null)
+            {
+                Destroy(terrariumRoot.gameObject);
+                terrariumRoot = null;
+            }
+
+            if (lockedAnchor != null)
+            {
+                SafeRemoveAnchor(lockedAnchor);
+                lockedAnchor = null;
+            }
+
+            lockedPlane = null;
+            orbsPaused = false;
+            isSurfaceLocked = false;
+            hasReticleHit = false;
+            lastReticleHit = default;
+            reticleHasTargetPose = false;
+            reticleWasVertical = false;
+            Shader.SetGlobalVector(GridFocusId, Vector4.zero);
+
+            if (reticleObject != null)
+            {
+                reticleObject.SetActive(false);
+            }
+
+            if (planeManager != null)
+            {
+                planeManager.requestedDetectionMode = TargetDetectionMode;
+                ConfigureExistingPlanes();
+            }
+
+            if (pointCloudRenderer != null)
+            {
+                pointCloudRenderer.forceRenderingOff = !showPlanes;
+            }
+
+            if (showToast)
+            {
+                ShowToast("Выбери новую поверхность");
+            }
+
+            ForceTelemetryRefresh();
+        }
+
+        private void EnsureTerrariumRoot()
+        {
+            if (terrariumRoot != null)
+            {
+                return;
+            }
+
+            GameObject rootGo = new GameObject(TerrariumRootName);
+            terrariumRoot = rootGo.transform;
+        }
+
+        private void SetOrbsPaused(bool value)
+        {
+            if (orbsPaused == value)
+            {
+                return;
+            }
+
+            orbsPaused = value;
+            for (int i = 0; i < spawnedOrbs.Count; i++)
+            {
+                ARTerrariumPhysicsOrb orb = spawnedOrbs[i];
+                if (orb != null)
+                {
+                    orb.SetPaused(value);
+                }
+            }
+        }
+
+        private void TryReacquireAnchor()
+        {
+            if (!isSurfaceLocked || lockedAnchor != null || !IsTrackingHealthy() || !IsAnchorManagerReady())
+            {
+                return;
+            }
+
+            ARPlane plane = ResolveLockedPlaneRoot();
+            if (plane == null || plane.trackingState != TrackingState.Tracking)
+            {
+                return;
+            }
+
+            Vector3 pos = terrariumRoot != null ? terrariumRoot.position : plane.center;
+            Quaternion rot = plane.transform.rotation;
+            try
+            {
+                ARAnchor anchor = anchorManager.AttachAnchor(plane, new Pose(pos, rot));
+                if (anchor == null)
+                {
+                    anchor = anchorManager.AttachAnchor(plane, new Pose(plane.center, rot));
+                }
+
+                if (anchor != null)
+                {
+                    lockedAnchor = anchor;
+                    nextReacquireTime = 0f;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[ARTerrariumController] TryReacquireAnchor: {e.Message}");
+            }
+        }
+
+        private static void BuildRectanglePlaneMesh(ARPlane plane, Mesh mesh)
+        {
+            if (plane == null || mesh == null)
+            {
+                return;
+            }
+
+            Vector2 center = plane.centerInPlaneSpace;
+            Vector2 half = plane.size * 0.5f;
+            float x0 = center.x - Mathf.Max(0.05f, half.x);
+            float x1 = center.x + Mathf.Max(0.05f, half.x);
+            float z0 = center.y - Mathf.Max(0.05f, half.y);
+            float z1 = center.y + Mathf.Max(0.05f, half.y);
+
+            mesh.Clear();
+            mesh.vertices = new[]
+            {
+                new Vector3(x0, 0f, z0),
+                new Vector3(x1, 0f, z0),
+                new Vector3(x1, 0f, z1),
+                new Vector3(x0, 0f, z1)
+            };
+            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            mesh.uv = new[]
+            {
+                new Vector2(x0, z0),
+                new Vector2(x1, z0),
+                new Vector2(x1, z1),
+                new Vector2(x0, z1)
+            };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+        }
+
+        private void BuildLockedSurfaceVisual()
+        {
+            if (terrariumRoot == null)
+            {
+                return;
+            }
+
+            ARPlane plane = ResolveLockedPlaneRoot();
+            if (plane == null)
+            {
+                return;
+            }
+
+            if (lockedSurfaceVisual == null)
+            {
+                lockedSurfaceVisual = new GameObject("LockedSurface");
+            }
+
+            // Surface lives under the anchored terrarium root (same space as creatures and orbs),
+            // so live ARPlane pose/boundary refinements can never move or jitter the locked grid.
+            Transform surfaceTf = lockedSurfaceVisual.transform;
+            surfaceTf.SetParent(terrariumRoot, false);
+            Matrix4x4 planeToRoot = terrariumRoot.worldToLocalMatrix * plane.transform.localToWorldMatrix;
+            Vector3 planeLocalPos = planeToRoot.GetColumn(3);
+            Vector3 planeLocalUp = planeToRoot.GetColumn(1);
+            Vector3 planeLocalForward = planeToRoot.GetColumn(2);
+            surfaceTf.localPosition = planeLocalPos;
+            surfaceTf.localRotation = planeLocalUp.sqrMagnitude > 0.0001f && planeLocalForward.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(planeLocalForward.normalized, planeLocalUp.normalized)
+                : Quaternion.identity;
+            surfaceTf.localScale = Vector3.one;
+
+            if (lockedSurfaceCollider == null)
+            {
+                lockedSurfaceCollider = lockedSurfaceVisual.GetComponent<MeshCollider>();
+                if (lockedSurfaceCollider == null)
+                {
+                    lockedSurfaceCollider = lockedSurfaceVisual.AddComponent<MeshCollider>();
+                }
+            }
+
+            if (lockedSurfaceMesh == null)
+            {
+                lockedSurfaceMesh = new Mesh { name = "LockedSurfaceMesh" };
+            }
+
+            MeshFilter mf = lockedSurfaceVisual.GetComponent<MeshFilter>();
+            if (mf == null)
+            {
+                mf = lockedSurfaceVisual.AddComponent<MeshFilter>();
+            }
+
+            if (lockedSurfaceRenderer == null)
+            {
+                lockedSurfaceRenderer = lockedSurfaceVisual.GetComponent<MeshRenderer>();
+                if (lockedSurfaceRenderer == null)
+                {
+                    lockedSurfaceRenderer = lockedSurfaceVisual.AddComponent<MeshRenderer>();
+                }
+            }
+
+            lockedSurfaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lockedSurfaceRenderer.receiveShadows = false;
+            lockedSurfaceRenderer.forceRenderingOff = !showPlanes;
+            if (planeGridMaterial != null)
+            {
+                lockedSurfaceRenderer.sharedMaterial = planeGridMaterial;
+            }
+
+            Color tint = lockedIsVertical ? VerticalGridColor : HorizontalGridColor;
+            lockedSurfaceRenderer.GetPropertyBlock(planeColorBlock);
+            planeColorBlock.SetColor(BaseColorId, tint);
+            lockedSurfaceRenderer.SetPropertyBlock(planeColorBlock);
+
+            bool generated = false;
+            NativeArray<Vector2> boundary = plane.boundary;
+            try
+            {
+                if (boundary.IsCreated && boundary.Length >= 3)
+                {
+                    generated = ARPlaneMeshGenerator.TryGenerateMesh(lockedSurfaceMesh, boundary);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[ARTerrariumController] TryGenerateMesh: {e.Message}");
+            }
+
+            if (!generated || lockedSurfaceMesh.vertexCount < 3)
+            {
+                BuildRectanglePlaneMesh(plane, lockedSurfaceMesh);
+            }
+
+            lockedSurfaceMesh.name = "LockedSurfaceMesh";
+            lockedSurfaceMesh.RecalculateBounds();
+            mf.sharedMesh = lockedSurfaceMesh;
+
+            if (lockedSurfaceCollider != null)
+            {
+                lockedSurfaceCollider.sharedMesh = null;
+                lockedSurfaceCollider.sharedMesh = lockedSurfaceMesh;
+                lockedSurfaceCollider.enabled = true;
+            }
+        }
+
+        private void PlaceCreatureOnLockedSurface(SurfaceHit hit)
+        {
+            if (!isSurfaceLocked || lockedAnchor == null || terrariumRoot == null)
+            {
+                ShowToast("Сначала зафиксируй поверхность");
+                return;
+            }
+
+            if (!IsTrackingHealthy() || lockedAnchor.trackingState != TrackingState.Tracking)
+            {
+                ShowToast("Трекинг потерян - подожди восстановления");
                 return;
             }
 
@@ -697,74 +1666,79 @@ namespace Mothlight.AR
             GameObject prefab = data != null && data.ModelPrefab != null ? data.ModelPrefab : fallbackCreaturePrefab;
             if (prefab == null)
             {
-                anchorManager.TryRemoveAnchor(anchor);
                 ShowToast("Нет модели духа");
                 return;
             }
 
-            bool onVertical = plane.alignment == PlaneAlignment.Vertical;
+            Vector3 localPos = terrariumRoot.InverseTransformPoint(hit.Pose.position);
+            localPos.y = 0f;
+
             GameObject instance = Instantiate(prefab);
             ARTerrariumCreature creature = instance.AddComponent<ARTerrariumCreature>();
             Transform camTf = arCamera != null ? arCamera.transform : null;
-            creature.Initialize(data, anchor, camTf, onVertical, reticleSprite);
+            creature.Initialize(data, terrariumRoot, camTf, lockedIsVertical, reticleSprite, localPos);
             spawnedCreatures.Add(creature);
             SelectCreature(creature);
 
-            SpawnBurst(pose.position + pose.up * 0.25f, new Color(0.75f, 0.85f, 1f));
+            SpawnBurst(hit.Pose.position + hit.Pose.up * 0.25f, new Color(0.75f, 0.85f, 1f));
             GameManager.Instance?.Audio?.PlayLanternLure();
             GameManager.Instance?.Settings?.Vibrate(HapticPattern.Success);
 
             string name = data != null ? data.DisplayName : "Дух";
-            ShowToast(onVertical ? $"Закреплён на стене: {name}" : $"Закреплён на полу: {name}");
+            ShowToast(lockedIsVertical ? $"Поставлен на стену: {name}" : $"Поставлен на пол: {name}");
+            ForceTelemetryRefresh();
         }
 
-        private void MoveCreatureToPlane(ARTerrariumCreature creature, ARPlane targetPlane, Pose pose)
+        private void MoveCreatureOnLockedSurface(ARTerrariumCreature creature, SurfaceHit hit)
         {
-            if (creature == null || anchorManager == null || targetPlane == null)
+            if (!isSurfaceLocked || lockedAnchor == null || terrariumRoot == null || creature == null)
             {
                 return;
             }
 
-            ARAnchor newAnchor = anchorManager.AttachAnchor(targetPlane, pose);
-            if (newAnchor == null)
-            {
-                ShowToast("Не удалось перенести анкор");
-                return;
-            }
+            Vector3 localPos = terrariumRoot.InverseTransformPoint(hit.Pose.position);
+            localPos.y = 0f;
+            creature.MoveOnLockedSurface(localPos, lockedIsVertical);
 
-            ARAnchor oldAnchor = creature.Anchor;
-            bool onVertical = targetPlane.alignment == PlaneAlignment.Vertical;
-            creature.ReattachAnchor(newAnchor, onVertical);
-            if (oldAnchor != null)
-            {
-                anchorManager.TryRemoveAnchor(oldAnchor);
-            }
-
-            SpawnBurst(pose.position + pose.up * 0.2f, new Color(1f, 0.84f, 0.4f));
+            SpawnBurst(hit.Pose.position + hit.Pose.up * 0.2f, new Color(1f, 0.84f, 0.4f));
             GameManager.Instance?.Audio?.PlayChainStep(1);
             GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
-            ShowToast(onVertical ? "Перемещён на стену" : "Перемещён на пол");
+            ShowToast(lockedIsVertical ? "Перемещён на стену" : "Перемещён по полу");
+            ForceTelemetryRefresh();
         }
 
         private void DropPhysicsOrb()
         {
+            if (!isSurfaceLocked || lockedAnchor == null || terrariumRoot == null)
+            {
+                ShowToast("Сначала зафиксируй поверхность");
+                return;
+            }
+
+            if (!IsTrackingHealthy() || lockedAnchor.trackingState != TrackingState.Tracking)
+            {
+                ShowToast("Трекинг потерян - подожди восстановления");
+                return;
+            }
+
+            if (!hasReticleHit)
+            {
+                ShowToast("Наведи прицел на поверхность");
+                return;
+            }
+
             Vector3 spawnPos;
             Vector3 initialVel;
-
-            if (hasReticleHit)
+            if (lastReticleHit.IsVertical)
             {
-                spawnPos = lastReticlePose.position + Vector3.up * 0.72f;
-                initialVel = Vector3.down * 0.4f;
-            }
-            else if (arCamera != null)
-            {
-                Transform camTf = arCamera.transform;
-                spawnPos = camTf.position + camTf.forward * 0.85f + Vector3.up * 0.15f;
-                initialVel = camTf.forward * 0.8f;
+                spawnPos = lastReticleHit.Pose.position + lastReticleHit.Pose.up * 0.34f + Vector3.up * 0.16f;
+                initialVel = -lastReticleHit.Pose.up * 0.95f + Vector3.up * 0.28f;
             }
             else
             {
-                return;
+                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 0.035f;
+                spawnPos = lastReticleHit.Pose.position + new Vector3(jitter.x, 0.42f, jitter.y);
+                initialVel = Vector3.down * 0.35f;
             }
 
             while (spawnedOrbs.Count >= MaxOrbs)
@@ -780,17 +1754,63 @@ namespace Mothlight.AR
             GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             sphere.name = "TerrariumOrb";
             sphere.transform.position = spawnPos;
+            sphere.transform.SetParent(terrariumRoot, true);
             sphere.transform.localScale = Vector3.one * 0.09f;
 
             Renderer rend = sphere.GetComponent<Renderer>();
             if (rend != null && orbMaterial != null)
             {
-                rend.sharedMaterial = orbMaterial;
+                if (sharedOrbMaterial == null)
+                {
+                    sharedOrbMaterial = new Material(orbMaterial) { name = "TerrariumOrbMat" };
+                    if (sharedOrbMaterial.HasProperty(BaseColorId))
+                    {
+                        sharedOrbMaterial.SetColor(BaseColorId, new Color(0.95f, 0.62f, 0.18f, 1f));
+                    }
+
+                    if (sharedOrbMaterial.HasProperty(EmissionColorId))
+                    {
+                        sharedOrbMaterial.SetColor(EmissionColorId, new Color(0.18f, 0.09f, 0.02f, 1f));
+                    }
+
+                    if (sharedOrbMaterial.HasProperty(AmbientStrengthId))
+                    {
+                        sharedOrbMaterial.SetFloat(AmbientStrengthId, 0.25f);
+                    }
+
+                    if (sharedOrbMaterial.HasProperty(RimStrengthId))
+                    {
+                        sharedOrbMaterial.SetFloat(RimStrengthId, 0.45f);
+                    }
+
+                    if (sharedOrbMaterial.HasProperty(ShadeStepsId))
+                    {
+                        sharedOrbMaterial.SetFloat(ShadeStepsId, 4f);
+                    }
+                }
+
+                rend.sharedMaterial = sharedOrbMaterial;
+            }
+
+            if (sharedOrbPhysicsMaterial == null)
+            {
+                sharedOrbPhysicsMaterial = new PhysicsMaterial("TerrariumOrbPhysics")
+                {
+                    bounciness = 0.46f,
+                    dynamicFriction = 0.6f,
+                    staticFriction = 0.7f,
+                    bounceCombine = PhysicsMaterialCombine.Maximum
+                };
             }
 
             ARTerrariumPhysicsOrb orb = sphere.AddComponent<ARTerrariumPhysicsOrb>();
-            orb.Initialize(initialVel);
-            orb.Bounced += pos => SpawnBurst(pos, new Color(1f, 0.85f, 0.45f));
+            orb.Initialize(initialVel, sharedOrbPhysicsMaterial);
+            if (orbsPaused)
+            {
+                orb.SetPaused(true);
+            }
+
+            orb.Bounced += pos => SpawnBurst(pos, new Color(1f, 0.85f, 0.45f), 6, 0.16f, 0.26f);
             spawnedOrbs.Add(orb);
 
             GameManager.Instance?.Audio?.PlayRuneStart();
@@ -799,6 +1819,7 @@ namespace Mothlight.AR
 
         private void RemoveSelectedCreature()
         {
+            PruneCreatures();
             if (selectedCreature == null)
             {
                 return;
@@ -806,16 +1827,11 @@ namespace Mothlight.AR
 
             ARTerrariumCreature target = selectedCreature;
             spawnedCreatures.Remove(target);
-            ARAnchor anchor = target.Anchor;
             Vector3 pos = target.transform.position + Vector3.up * 0.2f;
 
             Destroy(target.gameObject);
-            if (anchor != null && anchorManager != null)
-            {
-                anchorManager.TryRemoveAnchor(anchor);
-            }
-
             SpawnBurst(pos, new Color(1f, 0.55f, 0.35f));
+            PruneCreatures();
             selectedCreature = spawnedCreatures.Count > 0 ? spawnedCreatures[spawnedCreatures.Count - 1] : null;
             if (selectedCreature != null)
             {
@@ -824,10 +1840,12 @@ namespace Mothlight.AR
 
             GameManager.Instance?.Audio?.PlayCatchMiss();
             ShowToast("Дух удалён");
+            ForceTelemetryRefresh();
         }
 
-        private void ClearAll()
+        private void ClearAll(bool quiet = false)
         {
+            sceneGeneration++;
             for (int i = 0; i < spawnedCreatures.Count; i++)
             {
                 ARTerrariumCreature c = spawnedCreatures[i];
@@ -836,12 +1854,7 @@ namespace Mothlight.AR
                     continue;
                 }
 
-                ARAnchor anchor = c.Anchor;
                 Destroy(c.gameObject);
-                if (anchor != null && anchorManager != null)
-                {
-                    anchorManager.TryRemoveAnchor(anchor);
-                }
             }
 
             spawnedCreatures.Clear();
@@ -856,12 +1869,36 @@ namespace Mothlight.AR
             }
 
             spawnedOrbs.Clear();
-            ShowToast("Сцена очищена");
+            if (!quiet)
+            {
+                ShowToast("Сцена очищена");
+                ForceTelemetryRefresh();
+            }
+        }
+
+        private void ResetARTracking()
+        {
+            UnlockSurface(showToast: false);
+            planeCaches.Clear();
+
+            ARSession session = FindAnyObjectByType<ARSession>();
+            if (session != null)
+            {
+                session.Reset();
+            }
+
+            ShowToast("AR-трекинг сброшен, просканируй заново");
+            ForceTelemetryRefresh();
         }
 
         private void TogglePlaneGrid()
         {
             showPlanes = !showPlanes;
+            if (lockedSurfaceRenderer != null)
+            {
+                lockedSurfaceRenderer.forceRenderingOff = !showPlanes;
+            }
+
             ConfigureExistingPlanes();
             if (gridButtonText != null)
             {
@@ -896,6 +1933,26 @@ namespace Mothlight.AR
             }
         }
 
+        private void PruneCreatures()
+        {
+            for (int i = spawnedCreatures.Count - 1; i >= 0; i--)
+            {
+                if (spawnedCreatures[i] == null)
+                {
+                    spawnedCreatures.RemoveAt(i);
+                }
+            }
+
+            if (selectedCreature == null)
+            {
+                selectedCreature = spawnedCreatures.Count > 0 ? spawnedCreatures[spawnedCreatures.Count - 1] : null;
+                if (selectedCreature != null)
+                {
+                    selectedCreature.SetSelected(true);
+                }
+            }
+        }
+
         private void PruneOrbs()
         {
             for (int i = spawnedOrbs.Count - 1; i >= 0; i--)
@@ -907,7 +1964,7 @@ namespace Mothlight.AR
             }
         }
 
-        private void SpawnBurst(Vector3 pos, Color color)
+        private void SpawnBurst(Vector3 pos, Color color, int particleCount = 12, float sizeScale = 0.24f, float speedScale = 0.32f)
         {
             if (burstPrefab == null)
             {
@@ -917,14 +1974,33 @@ namespace Mothlight.AR
             ParticleSystem ps = Instantiate(burstPrefab, pos, Quaternion.identity);
             ParticleSystem.MainModule main = ps.main;
             main.startColor = color;
+            main.startSizeMultiplier *= sizeScale;
+            main.startSpeedMultiplier *= speedScale;
+            main.startLifetimeMultiplier *= 0.45f;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            if (emission.burstCount > 0)
+            {
+                emission.SetBurst(0, new ParticleSystem.Burst(0f, (short)particleCount));
+            }
+
             ps.Play();
-            Destroy(ps.gameObject, 2.5f);
+            Destroy(ps.gameObject, 1.2f);
         }
 
         private void ShowToast(string message)
         {
             toastMessage = message;
             toastUntil = Time.unscaledTime + 2.2f;
+            ForceTelemetryRefresh();
+        }
+
+        private void ForceTelemetryRefresh()
+        {
+            nextTelemetryTime = 0f;
+            lastTelemetryMain = null;
+            lastTelemetrySub = null;
+            UpdateTelemetry();
         }
 
         private bool IsOverUI(Vector2 screenPos)
@@ -949,53 +2025,56 @@ namespace Mothlight.AR
                 return;
             }
 
-            int hCount = 0;
-            int vCount = 0;
-            if (planeManager != null)
-            {
-                foreach (ARPlane plane in planeManager.trackables)
-                {
-                    if (plane == null || plane.subsumedBy != null || plane.trackingState == TrackingState.None)
-                    {
-                        continue;
-                    }
-
-                    if (plane.alignment == PlaneAlignment.Vertical)
-                    {
-                        vCount++;
-                    }
-                    else
-                    {
-                        hCount++;
-                    }
-                }
-            }
+            string mainText;
+            Color mainColor;
 
             if (Time.unscaledTime < toastUntil && !string.IsNullOrEmpty(toastMessage))
             {
-                telemetryMainText.text = toastMessage;
-                telemetryMainText.color = new Color(1f, 0.88f, 0.45f, 1f);
+                mainText = toastMessage;
+                mainColor = new Color(1f, 0.88f, 0.45f, 1f);
             }
             else if (ARSession.notTrackingReason != NotTrackingReason.None)
             {
-                telemetryMainText.text = TrackingHintForReason(ARSession.notTrackingReason);
-                telemetryMainText.color = new Color(1f, 0.82f, 0.48f, 1f);
+                mainText = TrackingHintForReason(ARSession.notTrackingReason);
+                mainColor = new Color(1f, 0.82f, 0.48f, 1f);
             }
-            else if (hCount + vCount == 0)
+            else if (isSurfaceLocked)
             {
-                telemetryMainText.text = "Медленно проведи телефоном вбок по полу или стене";
-                telemetryMainText.color = Color.white;
+                bool anchorHealthy = lockedAnchor != null && lockedAnchor.trackingState == TrackingState.Tracking;
+                if (!anchorHealthy)
+                {
+                    mainText = "Восстановление привязки поверхности...";
+                    mainColor = new Color(1f, 0.82f, 0.48f, 1f);
+                }
+                else if (spawnedCreatures.Count > 0)
+                {
+                    mainText = "Поверхность зафиксирована - тап: перенести | 2 пальца: масштаб и поворот";
+                    mainColor = new Color(0.88f, 0.92f, 1f, 1f);
+                }
+                else
+                {
+                    mainText = "Поверхность зафиксирована - ставь духов или тапай по сетке";
+                    mainColor = new Color(0.75f, 0.96f, 1f, 1f);
+                }
             }
-            else if (spawnedCreatures.Count == 0)
+            else if (hasReticleHit)
             {
-                telemetryMainText.text = "Нажми на сетку или [+ Поставить]";
-                telemetryMainText.color = Color.white;
+                mainText = "Наведи на пол или стену и нажми [Зафиксировать]";
+                mainColor = Color.white;
             }
             else
             {
-                telemetryMainText.text = "Тап по сетке: перенести | 2 пальца: масштаб и поворот";
-                telemetryMainText.color = new Color(0.88f, 0.92f, 1f, 1f);
+                mainText = "Медленно поводи телефоном для поиска пола или стены";
+                mainColor = Color.white;
             }
+
+            if (mainText != lastTelemetryMain)
+            {
+                lastTelemetryMain = mainText;
+                telemetryMainText.text = mainText;
+            }
+
+            telemetryMainText.color = mainColor;
 
             float tiltDeg = 0f;
             bool anyClose = false;
@@ -1015,8 +2094,44 @@ namespace Mothlight.AR
                 ? (AREnvironmentLight.Active.IsDark ? "  [сумрак]" : (AREnvironmentLight.Active.IsBright ? "  [свет]" : string.Empty))
                 : string.Empty;
 
-            telemetrySubText.text =
-                $"Пол: {hCount}  Стены: {vCount}  Точки: {lastFeaturePointCount}  Анкоры: {spawnedCreatures.Count}  Наклон: {Mathf.RoundToInt(tiltDeg)} град{closeTag}{lightTag}";
+            string subText;
+            if (isSurfaceLocked)
+            {
+                string surfType = lockedIsVertical ? "Стена (зафикс.)" : "Пол (зафикс.)";
+                subText = $"Режим: {surfType}  Духи: {spawnedCreatures.Count}  Наклон: {Mathf.RoundToInt(tiltDeg)} град{closeTag}{lightTag}";
+            }
+            else
+            {
+                int hCount = 0;
+                int vCount = 0;
+                if (planeManager != null)
+                {
+                    foreach (ARPlane plane in planeManager.trackables)
+                    {
+                        if (plane == null || plane.subsumedBy != null || plane.trackingState == TrackingState.None)
+                        {
+                            continue;
+                        }
+
+                        if (IsPlaneVertical(plane))
+                        {
+                            vCount++;
+                        }
+                        else
+                        {
+                            hCount++;
+                        }
+                    }
+                }
+
+                subText = $"Поиск: Пол {hCount}  Стены {vCount}  Точки {lastFeaturePointCount}  Наклон: {Mathf.RoundToInt(tiltDeg)} град{lightTag}";
+            }
+
+            if (subText != lastTelemetrySub)
+            {
+                lastTelemetrySub = subText;
+                telemetrySubText.text = subText;
+            }
         }
 
         private static string TrackingHintForReason(NotTrackingReason reason)
@@ -1059,9 +2174,44 @@ namespace Mothlight.AR
 
         private void UpdateButtonsState()
         {
+            if (primaryActionButton != null)
+            {
+                primaryActionButton.interactable = isSurfaceLocked
+                    ? hasReticleHit && lockedAnchor != null
+                    : hasReticleHit && !anchorOpInFlight;
+            }
+
+            if (primaryActionText != null)
+            {
+                string desired = isSurfaceLocked ? "+ Поставить" : "Зафиксировать";
+                if (primaryActionText.text != desired)
+                {
+                    primaryActionText.text = desired;
+                }
+            }
+
+            if (dropOrbButton != null)
+            {
+                dropOrbButton.interactable = isSurfaceLocked && lockedAnchor != null && hasReticleHit;
+            }
+
             if (removeButton != null)
             {
-                removeButton.interactable = selectedCreature != null;
+                removeButton.interactable = isSurfaceLocked && selectedCreature != null;
+            }
+
+            if (surfaceToggleText != null)
+            {
+                string desired = isSurfaceLocked ? "Сменить" : "Сброс AR";
+                if (surfaceToggleText.text != desired)
+                {
+                    surfaceToggleText.text = desired;
+                }
+            }
+
+            if (clearButton != null)
+            {
+                clearButton.interactable = spawnedCreatures.Count > 0 || spawnedOrbs.Count > 0;
             }
         }
 
@@ -1100,7 +2250,7 @@ namespace Mothlight.AR
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(0.5f, 1f);
-            rect.offsetMin = new Vector2(24f, -264f);
+            rect.offsetMin = new Vector2(24f, -278f);
             rect.offsetMax = new Vector2(-24f, -156f);
 
             Image bg = banner.GetComponent<Image>();
@@ -1110,13 +2260,19 @@ namespace Mothlight.AR
             bg.raycastTarget = false;
 
             telemetryMainText = CreateText("MainHint", rect, 28f, TextAlignmentOptions.Midline, Color.white);
+            telemetryMainText.enableAutoSizing = true;
+            telemetryMainText.fontSizeMin = 20f;
+            telemetryMainText.fontSizeMax = 28f;
             RectTransform mainRect = telemetryMainText.rectTransform;
             mainRect.anchorMin = new Vector2(0f, 0.48f);
             mainRect.anchorMax = new Vector2(1f, 1f);
             mainRect.offsetMin = new Vector2(18f, 0f);
             mainRect.offsetMax = new Vector2(-18f, -6f);
 
-            telemetrySubText = CreateText("SubTelemetry", rect, 22f, TextAlignmentOptions.Midline, new Color(0.76f, 0.80f, 0.95f, 1f));
+            telemetrySubText = CreateText("SubTelemetry", rect, 25f, TextAlignmentOptions.Midline, new Color(0.76f, 0.80f, 0.95f, 1f));
+            telemetrySubText.enableAutoSizing = true;
+            telemetrySubText.fontSizeMin = 18f;
+            telemetrySubText.fontSizeMax = 25f;
             RectTransform subRect = telemetrySubText.rectTransform;
             subRect.anchorMin = new Vector2(0f, 0f);
             subRect.anchorMax = new Vector2(1f, 0.5f);
@@ -1152,14 +2308,17 @@ namespace Mothlight.AR
             CreateDockButton("NextSpecies", row1, 0.82f, 0f, 1f, 1f, ">", false, () => CycleSpecies(1));
 
             RectTransform row2 = CreateRow("RowActions", dockRect, 94f, 162f);
-            CreateDockButton("PlaceButton", row2, 0f, 0f, 0.35f, 1f, "+ Поставить", true, PlaceCurrentSpeciesAtReticle);
-            CreateDockButton("DropOrbButton", row2, 0.37f, 0f, 0.72f, 1f, "Бросить шар", false, DropPhysicsOrb);
+            primaryActionButton = CreateDockButton("PlaceButton", row2, 0f, 0f, 0.35f, 1f, "Зафиксировать", true, OnPrimaryActionClicked);
+            primaryActionText = primaryActionButton.GetComponentInChildren<TMP_Text>();
+            dropOrbButton = CreateDockButton("DropOrbButton", row2, 0.37f, 0f, 0.72f, 1f, "Бросить шар", false, DropPhysicsOrb);
             removeButton = CreateDockButton("RemoveButton", row2, 0.74f, 0f, 1f, 1f, "Удалить", false, RemoveSelectedCreature);
 
             RectTransform row3 = CreateRow("RowScene", dockRect, 16f, 82f);
-            Button gridBtn = CreateDockButton("GridButton", row3, 0f, 0f, 0.56f, 1f, "Сетка: ВКЛ", false, TogglePlaneGrid);
+            Button gridBtn = CreateDockButton("GridButton", row3, 0f, 0f, 0.36f, 1f, "Сетка: ВКЛ", false, TogglePlaneGrid);
             gridButtonText = gridBtn.GetComponentInChildren<TMP_Text>();
-            CreateDockButton("ClearButton", row3, 0.58f, 0f, 1f, 1f, "Очистить", false, ClearAll);
+            surfaceToggleButton = CreateDockButton("ResetARButton", row3, 0.38f, 0f, 0.68f, 1f, "Сброс AR", false, OnSurfaceToggleClicked);
+            surfaceToggleText = surfaceToggleButton.GetComponentInChildren<TMP_Text>();
+            clearButton = CreateDockButton("ClearButton", row3, 0.70f, 0f, 1f, 1f, "Очистить", false, () => ClearAll());
         }
 
         private static RectTransform CreateRow(string name, RectTransform parent, float bottom, float top)

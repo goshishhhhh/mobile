@@ -99,6 +99,20 @@ namespace Mothlight.Map
                 return;
             }
 
+            if (!Input.location.isEnabledByUser)
+            {
+                StopRealGps();
+                SetStatus(LocationStatus.ServiceDisabled);
+                return;
+            }
+
+            if (Input.location.status != LocationServiceStatus.Running)
+            {
+                StopRealGps();
+                SetStatus(LocationStatus.Unavailable);
+                return;
+            }
+
             if (Time.realtimeSinceStartup >= nextMockCheck)
             {
                 nextMockCheck = Time.realtimeSinceStartup + mockCheckInterval;

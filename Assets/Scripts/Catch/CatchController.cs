@@ -192,7 +192,7 @@ namespace Mothlight.Catch
         {
             Finish(caught: true);
             feedback.PlaySuccess(message);
-            GameManager.Instance?.Settings.Vibrate(HapticPattern.Success);
+            GameManager.Instance?.Settings?.Vibrate(HapticPattern.Success);
             spawner.Despawn(flyAway: false);
 
             BestiaryService bestiary = GameManager.Instance != null ? GameManager.Instance.Bestiary : null;

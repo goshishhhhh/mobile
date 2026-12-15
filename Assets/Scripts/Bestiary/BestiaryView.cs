@@ -33,7 +33,7 @@ namespace Mothlight.Bestiary
             }
 
             Rebuild(bestiary);
-            root.SetActive(true);
+            PanelAnimator.Show(root);
         }
 
         public void Close()
@@ -45,7 +45,10 @@ namespace Mothlight.Bestiary
         {
             for (int i = grid.childCount - 1; i >= 0; i--)
             {
-                Destroy(grid.GetChild(i).gameObject);
+                Transform child = grid.GetChild(i);
+                child.gameObject.SetActive(false);
+                child.SetParent(null, false);
+                Destroy(child.gameObject);
             }
 
             foreach (CreatureData creature in bestiary.Database.Creatures)

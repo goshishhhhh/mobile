@@ -240,7 +240,8 @@ namespace Mothlight.Map
             newKeys.Clear();
             foreach (SpawnPoint point in fresh)
             {
-                newKeys.Add(point.Key);
+                string creatureId = point.Creature != null ? point.Creature.Id : string.Empty;
+                newKeys.Add($"{point.Key}|{creatureId}|{point.Position.Latitude:F6},{point.Position.Longitude:F6}");
             }
 
             if (newKeys.SetEquals(currentKeys))

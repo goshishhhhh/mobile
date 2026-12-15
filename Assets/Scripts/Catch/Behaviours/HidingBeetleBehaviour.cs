@@ -13,6 +13,7 @@ namespace Mothlight.Catch.Behaviours
 
         private bool hidden;
         private float nextLightLureTime;
+        private Coroutine hideRoutine;
 
         public override string StatusSuffix => hidden ? "спрятался!" : "на виду";
 
@@ -29,6 +30,12 @@ namespace Mothlight.Catch.Behaviours
         public override void End(bool caught)
         {
             base.End(caught);
+            if (hideRoutine != null)
+            {
+                StopCoroutine(hideRoutine);
+                hideRoutine = null;
+            }
+
             hidden = false;
             Context.View.SetHidden(false);
         }
@@ -36,7 +43,12 @@ namespace Mothlight.Catch.Behaviours
         protected override void OnBegin()
         {
             nextLightLureTime = 0f;
-            StartCoroutine(HideLoop());
+            if (hideRoutine != null)
+            {
+                StopCoroutine(hideRoutine);
+            }
+
+            hideRoutine = StartCoroutine(HideLoop());
         }
 
         private void Update()
@@ -50,6 +62,12 @@ namespace Mothlight.Catch.Behaviours
             {
                 nextLightLureTime = Time.unscaledTime + 2.5f;
                 SetHidden(false);
+                if (hideRoutine != null)
+                {
+                    StopCoroutine(hideRoutine);
+                }
+
+                hideRoutine = StartCoroutine(HideLoop());
                 GameManager.Instance?.Audio?.PlayVulnerable();
                 GameManager.Instance?.Settings?.Vibrate(HapticPattern.Tick);
                 Context.Feedback.PlaySuccess("Свет выманил Ржавника!", playSound: false);
@@ -61,10 +79,22 @@ namespace Mothlight.Catch.Behaviours
             while (IsActive)
             {
                 yield return new WaitForSeconds(Random.Range(visibleDurationRange.x, visibleDurationRange.y));
+                while (IsActive && AREnvironmentLight.Active != null && AREnvironmentLight.Active.IsBright)
+                {
+                    yield return new WaitForSeconds(0.4f);
+                }
+
+                if (!IsActive)
+                {
+                    yield break;
+                }
+
                 SetHidden(true);
                 yield return new WaitForSeconds(Random.Range(hiddenDurationRange.x, hiddenDurationRange.y));
                 SetHidden(false);
             }
+
+            hideRoutine = null;
         }
 
         private void SetHidden(bool value)

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using UnityEngine.Android;
 #endif
@@ -9,6 +10,7 @@ namespace Mothlight.Core
     public class FrameRateController : MonoBehaviour
     {
         [SerializeField] private int targetFrameRate = 120;
+        [SerializeField] private int arTargetFrameRate = 60;
         [Tooltip("Как часто писать средний FPS в лог, секунды (0 - не писать).")]
         [SerializeField] private float logInterval = 5f;
 
@@ -21,6 +23,21 @@ namespace Mothlight.Core
         public float AverageFps { get; private set; }
 
         private void Awake()
+        {
+            Apply();
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             Apply();
         }
@@ -60,10 +77,13 @@ namespace Mothlight.Core
 
         private void Apply()
         {
-            // Без этого кадры привязаны к частоте экрана и к 60 FPS
+            bool isArScene = SceneManager.GetActiveScene().name == "ARCatchScene";
+            int desiredFps = isArScene ? arTargetFrameRate : targetFrameRate;
+
+            // В AR-сцене 60 FPS оставляет запас ЦП для VIO-трекинга ARCore
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = targetFrameRate;
-            RequestDisplayRefreshRate(targetFrameRate);
+            Application.targetFrameRate = desiredFps;
+            RequestDisplayRefreshRate(desiredFps);
         }
 
         private static void RequestDisplayRefreshRate(float hertz)

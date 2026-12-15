@@ -11,8 +11,9 @@ namespace Mothlight.AR
         private void Awake()
         {
             GameManager manager = GameManager.Instance;
-            if (manager == null)
+            if (manager == null || manager.IsTerrariumMode)
             {
+                enabled = false;
                 return;
             }
 
