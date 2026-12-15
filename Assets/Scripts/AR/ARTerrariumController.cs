@@ -1561,8 +1561,7 @@ namespace Mothlight.AR
                 lockedSurfaceVisual = new GameObject("LockedSurface");
             }
 
-            // Surface lives under the anchored terrarium root (same space as creatures and orbs),
-            // so live ARPlane pose/boundary refinements can never move or jitter the locked grid.
+            // Поверхность привязана к корню террариума, чтобы правки ARPlane не дергали сетку
             Transform surfaceTf = lockedSurfaceVisual.transform;
             surfaceTf.SetParent(terrariumRoot, false);
             Matrix4x4 planeToRoot = terrariumRoot.worldToLocalMatrix * plane.transform.localToWorldMatrix;
